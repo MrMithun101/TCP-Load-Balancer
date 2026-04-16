@@ -7,6 +7,7 @@
 #include <cstring>
 #include <cerrno>
 #include <cstdio>
+#include "proxy.h"
 
 // Constructor to initialize the port and set up the socket
 Listener::Listener(int port) : port_(port), server_fd_(-1) {
@@ -47,7 +48,7 @@ void Listener::setup_socket()
         perror("listen");
         exit(1);
     }
-    std::cout << "Listenning on port " << port_ << "..." << std::endl;
+    std::cout << "Listening on port " << port_ << "..." << std::endl;
 
 }
 
@@ -62,7 +63,30 @@ void Listener::run()
         }
         std::cout << "New Connection Accepted!" << std::endl;
 
-        close(connected_socket); // Close the connection immediately for this example
+        
+        int backend_fd = socket(AF_INET, SOCK_STREAM, 0); // Create a socket for the backend connection
+        if (backend_fd == -1){
+            perror("socket");
+            exit(1);
+        }
+
+        struct sockaddr_in address;
+        address.sin_family = AF_INET;
+        inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+        address.sin_port = htons(9090); // Connect to backend on port 9090
+
+        if (connect(backend_fd, (struct sockaddr *)&address, sizeof(address)) == -1){
+            std::cerr << "Error connecting to backend: " << std::endl;
+            close(backend_fd);
+            close(connected_socket);
+            continue; // Skip to the next iteration to accept another connection
+
+        }
+
+        Proxy::forward(connected_socket, backend_fd); // Forward data between client and backend
+        
+        close(backend_fd);        
+        close(connected_socket);
     }
 }
 
