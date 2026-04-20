@@ -34,3 +34,14 @@ void ThreadPool::enqueue(std::function<void()> task)
     }
     condition_.notify_one(); // Notify one worker thread that there is a new task to execute
 }
+
+// Destructor to clean up resources
+ThreadPool::~ThreadPool()
+{
+    {
+        std::unique_lock<std::mutex> lock(queue_mutex_); // Lock the mutex to access the task queue
+        stop_ = true; // Set the stop flag to true to indicate that the thread pool is stopping
+    }
+    condition_.notify_all(); // Notify all worker threads to wake up and check the stop flag
+    for (std::thread &worker : workers_) worker.join(); // Join all worker threads to ensure they have finished executing
+}
