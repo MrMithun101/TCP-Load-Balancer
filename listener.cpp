@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <cstdio>
 #include "proxy.h"
+#include <sys/epoll.h>
 
 // Constructor to initialize the port and set up the socket
 Listener::Listener(int port) : port_(port), server_fd_(-1) {
@@ -54,6 +55,9 @@ void Listener::setup_socket()
 
 void Listener::run()
 {
+    int epoll_fd = epoll_create1(0); // Create an epoll instance
+    
+
     // Accept incoming connections in a loop
     while (true){
         int connected_socket = accept(server_fd_, NULL, NULL);
