@@ -1,4 +1,8 @@
 #pragma once
+#include <vector>
+#include <string>
+#include <atomic>
+#include <utility>
 
 class Listener 
 {
@@ -11,6 +15,7 @@ class Listener
         int port_; 
         int server_fd_; 
         void setup_socket(); 
-
+        std::vector<std::pair<std::string, int>> backends_;
+        std::atomic<int> counter_;
 
 };

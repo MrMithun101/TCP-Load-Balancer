@@ -10,6 +10,7 @@ add_executable(proxy
     main.cpp
     listener.cpp
     proxy.cpp
+    thread_pool.cpp
 )
 
 target_link_libraries(proxy pthread)

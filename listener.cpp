@@ -4,14 +4,22 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
+#include <string>
 #include <cstring>
 #include <cerrno>
 #include <cstdio>
+#include <atomic>
+#include <utility>
 #include "proxy.h"
+#include "thread_pool.h"
 
 // Constructor to initialize the port and set up the socket
-Listener::Listener(int port) : port_(port), server_fd_(-1) {
+Listener::Listener(int port) : port_(port), server_fd_(-1), counter_(0) {
     setup_socket();
+
+    backends_.push_back({"127.0.0.1", 9091});
+    backends_.push_back({"127.0.0.1", 9092});
+    backends_.push_back({"127.0.0.1", 9093});
 }
 
 // Destructor to clean up resources
@@ -52,8 +60,11 @@ void Listener::setup_socket()
 
 }
 
+
 void Listener::run()
 {
+    ThreadPool pool(4);
+
     // Accept incoming connections in a loop
     while (true){
         int connected_socket = accept(server_fd_, NULL, NULL);
@@ -72,22 +83,29 @@ void Listener::run()
 
         struct sockaddr_in address;
         address.sin_family = AF_INET;
-        inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
-        address.sin_port = htons(9090); // Connect to backend on port 9090
+        
+        // Round Robin for Cycling Backends
+        int index = counter_.fetch_add(1) % backends_.size();
+        auto& backend = backends_[index];
+        inet_pton(AF_INET, backend.first.c_str(), &address.sin_addr);
+        address.sin_port = htons(backend.second);
+        std::cout << "Routing to backend " << index << " port " << backend.second << std::endl;
 
         if (connect(backend_fd, (struct sockaddr *)&address, sizeof(address)) == -1){
-            std::cerr << "Error connecting to backend: " << std::endl;
+            std::cerr << "Error connecting to backend: " << strerror(errno) << std::endl;
             close(backend_fd);
             close(connected_socket);
             continue; // Skip to the next iteration to accept another connection
 
         }
 
-        Proxy::forward(connected_socket, backend_fd); // Forward data between client and backend
-        
-        close(backend_fd);        
-        close(connected_socket);
-    }
+        pool.enqueue([connected_socket, backend_fd]{
+            Proxy::forward(connected_socket, backend_fd); // Forward data between client and backend
+            close(backend_fd);        
+            close(connected_socket);
+        });
+
+    }   
 }
 
 

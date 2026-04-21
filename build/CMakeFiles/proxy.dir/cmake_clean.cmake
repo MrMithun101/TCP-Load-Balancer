@@ -5,6 +5,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/proxy.dir/main.cpp.o.d"
   "CMakeFiles/proxy.dir/proxy.cpp.o"
   "CMakeFiles/proxy.dir/proxy.cpp.o.d"
+  "CMakeFiles/proxy.dir/thread_pool.cpp.o"
+  "CMakeFiles/proxy.dir/thread_pool.cpp.o.d"
   "proxy"
   "proxy.pdb"
 )
