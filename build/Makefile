@@ -129,6 +129,30 @@ proxy/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/proxy.dir/build.make CMakeFiles/proxy.dir/build
 .PHONY : proxy/fast
 
+connection_pool.o: connection_pool.cpp.o
+.PHONY : connection_pool.o
+
+# target to build an object file
+connection_pool.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/proxy.dir/build.make CMakeFiles/proxy.dir/connection_pool.cpp.o
+.PHONY : connection_pool.cpp.o
+
+connection_pool.i: connection_pool.cpp.i
+.PHONY : connection_pool.i
+
+# target to preprocess a source file
+connection_pool.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/proxy.dir/build.make CMakeFiles/proxy.dir/connection_pool.cpp.i
+.PHONY : connection_pool.cpp.i
+
+connection_pool.s: connection_pool.cpp.s
+.PHONY : connection_pool.s
+
+# target to generate assembly for a file
+connection_pool.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/proxy.dir/build.make CMakeFiles/proxy.dir/connection_pool.cpp.s
+.PHONY : connection_pool.cpp.s
+
 listener.o: listener.cpp.o
 .PHONY : listener.o
 
@@ -234,6 +258,9 @@ help:
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
 	@echo "... proxy"
+	@echo "... connection_pool.o"
+	@echo "... connection_pool.i"
+	@echo "... connection_pool.s"
 	@echo "... listener.o"
 	@echo "... listener.i"
 	@echo "... listener.s"

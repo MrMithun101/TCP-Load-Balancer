@@ -3,6 +3,8 @@
 #include <string>
 #include <atomic>
 #include <utility>
+#include "connection_pool.h"
+#include <memory>
 
 class Listener 
 {
@@ -20,5 +22,6 @@ class Listener
         std::vector<int> connection_counts_;
         std::mutex counts_mutex_;
         std::string strategy_;
+        std::vector<std::unique_ptr<ConnectionPool>> pools_;
 
 };

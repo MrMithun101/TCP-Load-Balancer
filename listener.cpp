@@ -21,6 +21,10 @@ Listener::Listener(int port, std::string strategy) : port_(port), server_fd_(-1)
     backends_.push_back({"127.0.0.1", 9092});
     backends_.push_back({"127.0.0.1", 9093});
 
+    pools_.push_back(std::make_unique<ConnectionPool>("127.0.0.1", 9091, 5));
+    pools_.push_back(std::make_unique<ConnectionPool>("127.0.0.1", 9092, 5));
+    pools_.push_back(std::make_unique<ConnectionPool>("127.0.0.1", 9093, 5));
+
     connection_counts_.resize(backends_.size()); // creates 3 atomics, all = 0
 }
 
@@ -76,15 +80,6 @@ void Listener::run()
         std::cout << "New Connection Accepted!" << std::endl;
 
         
-        int backend_fd = socket(AF_INET, SOCK_STREAM, 0); // Create a socket for the backend connection
-        if (backend_fd == -1){
-            perror("socket");
-            exit(1);
-        }
-
-        struct sockaddr_in address;
-        address.sin_family = AF_INET;
-        
         int index;
         if (strategy_ == "least-conn"){        
         {
@@ -104,21 +99,19 @@ void Listener::run()
     // round robin
     index = counter_.fetch_add(1) % backends_.size();
 }
+
     
+        int backend_fd = pools_[index]->acquire();
+
+        if (backend_fd == -1) {
+            std::cerr << "No available backend connection, dropping client." << std::endl;
+            close(connected_socket);
+            continue;
+        }
 
         // Round Robin for Cycling Backends
-        auto& backend = backends_[index];
-        inet_pton(AF_INET, backend.first.c_str(), &address.sin_addr);
-        address.sin_port = htons(backend.second);
-        std::cout << "Routing to backend " << index << " port " << backend.second << std::endl;
+        std::cout << "Routing to backend " << index << " port " << backends_[index].second << std::endl;
 
-        if (connect(backend_fd, (struct sockaddr *)&address, sizeof(address)) == -1){
-            std::cerr << "Error connecting to backend: " << strerror(errno) << std::endl;
-            close(backend_fd);
-            close(connected_socket);
-            continue; // Skip to the next iteration to accept another connection
-
-        }
 
         pool.enqueue([this, connected_socket, backend_fd, index]() {
             Proxy::forward(connected_socket, backend_fd);
@@ -126,7 +119,7 @@ void Listener::run()
                 std::lock_guard<std::mutex> lock(counts_mutex_);
                 connection_counts_[index]--;
             }
-            close(backend_fd);
+            pools_[index]->release(backend_fd);
             close(connected_socket);
         });
     }   

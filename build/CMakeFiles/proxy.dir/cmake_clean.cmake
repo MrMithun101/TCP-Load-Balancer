@@ -1,4 +1,6 @@
 file(REMOVE_RECURSE
+  "CMakeFiles/proxy.dir/connection_pool.cpp.o"
+  "CMakeFiles/proxy.dir/connection_pool.cpp.o.d"
   "CMakeFiles/proxy.dir/listener.cpp.o"
   "CMakeFiles/proxy.dir/listener.cpp.o.d"
   "CMakeFiles/proxy.dir/main.cpp.o"
