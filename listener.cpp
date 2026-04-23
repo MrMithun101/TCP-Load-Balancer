@@ -14,12 +14,14 @@
 #include "thread_pool.h"
 
 // Constructor to initialize the port and set up the socket
-Listener::Listener(int port) : port_(port), server_fd_(-1), counter_(0) {
+Listener::Listener(int port, std::string strategy) : port_(port), server_fd_(-1), counter_(0), strategy_(strategy) {
     setup_socket();
 
     backends_.push_back({"127.0.0.1", 9091});
     backends_.push_back({"127.0.0.1", 9092});
     backends_.push_back({"127.0.0.1", 9093});
+
+    connection_counts_.resize(backends_.size()); // creates 3 atomics, all = 0
 }
 
 // Destructor to clean up resources
@@ -60,7 +62,6 @@ void Listener::setup_socket()
 
 }
 
-
 void Listener::run()
 {
     ThreadPool pool(4);
@@ -84,8 +85,28 @@ void Listener::run()
         struct sockaddr_in address;
         address.sin_family = AF_INET;
         
+        int index;
+        if (strategy_ == "least-conn"){        
+        {
+            std::lock_guard<std::mutex> lock(counts_mutex_);
+            index = 0;
+            for (size_t i = 1; i < connection_counts_.size(); i++) {
+                if (connection_counts_[i] < connection_counts_[index]) {
+                    index = i;
+                }
+            }
+            connection_counts_[index]++;
+
+        } // lock releases here
+
+    }
+    else {
+    // round robin
+    index = counter_.fetch_add(1) % backends_.size();
+}
+    
+
         // Round Robin for Cycling Backends
-        int index = counter_.fetch_add(1) % backends_.size();
         auto& backend = backends_[index];
         inet_pton(AF_INET, backend.first.c_str(), &address.sin_addr);
         address.sin_port = htons(backend.second);
@@ -99,14 +120,18 @@ void Listener::run()
 
         }
 
-        pool.enqueue([connected_socket, backend_fd]{
-            Proxy::forward(connected_socket, backend_fd); // Forward data between client and backend
-            close(backend_fd);        
+        pool.enqueue([this, connected_socket, backend_fd, index]() {
+            Proxy::forward(connected_socket, backend_fd);
+            {
+                std::lock_guard<std::mutex> lock(counts_mutex_);
+                connection_counts_[index]--;
+            }
+            close(backend_fd);
             close(connected_socket);
         });
-
     }   
 }
+
 
 
 
