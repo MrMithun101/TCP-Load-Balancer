@@ -37,7 +37,7 @@ Listener (port 8080)        ← accepts incoming TCP connections
             └── select  (macOS)
 ```
 
-<img width="2475" height="3680" alt="image" src="https://github.com/user-attachments/assets/d894f56e-3052-4b3b-badd-140e7c907e4c" />
+<img width="1237.5" height="1340" alt="image" src="https://github.com/user-attachments/assets/d894f56e-3052-4b3b-badd-140e7c907e4c" />
 
 ### File Overview
 
