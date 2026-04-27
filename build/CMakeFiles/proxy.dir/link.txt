@@ -1,1 +1,1 @@
-/usr/bin/c++  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/proxy.dir/main.cpp.o CMakeFiles/proxy.dir/listener.cpp.o CMakeFiles/proxy.dir/proxy.cpp.o CMakeFiles/proxy.dir/thread_pool.cpp.o CMakeFiles/proxy.dir/connection_pool.cpp.o -o proxy  -lpthread
+/usr/bin/c++ CMakeFiles/proxy.dir/main.cpp.o CMakeFiles/proxy.dir/listener.cpp.o CMakeFiles/proxy.dir/proxy.cpp.o CMakeFiles/proxy.dir/thread_pool.cpp.o CMakeFiles/proxy.dir/connection_pool.cpp.o -o proxy  -lpthread 
