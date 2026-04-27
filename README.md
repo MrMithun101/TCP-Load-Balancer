@@ -37,14 +37,14 @@ Listener (port 8080)        ← accepts incoming TCP connections
             └── select  (macOS)
 ```
 
-<img width="800" height="1000" alt="image" src="https://github.com/user-attachments/assets/d894f56e-3052-4b3b-badd-140e7c907e4c" />
+<img width="618.75" height="670" alt="image" src="https://github.com/user-attachments/assets/d894f56e-3052-4b3b-badd-140e7c907e4c" />
 
 ### File Overview
 
 | File | Responsibility |
 |---|---|
 | `main.cpp` | Entry point — starts the listener on port 8080 |
-| `listener.cpp/h` | Accepts client connections, selects backend, dispatches to thread pool |
+| `listener.cpp/h` | Accepts client connections, selects backend, dispatches to thread pool | 
 | `proxy.cpp/h` | Bidirectional data forwarding with TCP half-close handling |
 | `connection_pool.cpp/h` | Manages a pool of persistent backend connections |
 | `thread_pool.cpp/h` | Fixed-size worker thread pool for concurrent connection handling |
