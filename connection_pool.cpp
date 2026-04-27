@@ -12,19 +12,45 @@
 #include <cstring>
 #include <cerrno>
 
-//Initialize Constructor
-ConnectionPool::ConnectionPool(std::string host, int port, int max_size) : host_(host), port_(port), max_size_(max_size){
-    // Connections are created lazily in acquire()
+// Constructor — connections are created lazily in acquire()
+ConnectionPool::ConnectionPool(std::string host, int port, int max_size)
+    : host_(host), port_(port), max_size_(max_size) {}
+
+// Destructor — close any idle connections still in the pool
+ConnectionPool::~ConnectionPool()
+{
+    for (int fd : idle_connections_) {
+        close(fd);
+    }
+}
+
+// Return a healthy fd to the pool for reuse
+void ConnectionPool::release(int fd)
+{
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        idle_connections_.push_back(fd);
+    }
+    cv_.notify_one();
 }
 
 int ConnectionPool::acquire()
 {
     {
         std::unique_lock<std::mutex> lock(mutex_);
-        if (!idle_connections_.empty()) {
+        while (!idle_connections_.empty()) {
             int fd = idle_connections_.front();
             idle_connections_.pop_front();
-            return fd;
+
+            // Health check — verify connection is still alive
+            char buf;
+            int result = recv(fd, &buf, 1, MSG_PEEK | MSG_DONTWAIT);
+            if (result == 0 || (result == -1 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+                // Connection is dead — close and try next one
+                close(fd);
+                continue;
+            }
+            return fd; // Connection is alive
         }
     }
 
@@ -49,22 +75,3 @@ int ConnectionPool::acquire()
 
     return fd;
 }
-
-void ConnectionPool::release(int fd)
-{
-    {
-       std::unique_lock<std::mutex> lock(mutex_); // Lock the mutex to access the task deque
-       idle_connections_.push_back(fd); // Add the new task to the task deque
-   }
-   cv_.notify_one(); // Notify one worker thread that there is a new task to execute
-}
-
-// Destructor
-
-ConnectionPool:: ~ConnectionPool()
-{
-    for (int fd : idle_connections_){
-        close(fd);
-    }
-}
-

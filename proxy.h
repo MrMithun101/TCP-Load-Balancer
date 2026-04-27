@@ -3,5 +3,6 @@
 class Proxy
 {
     public:
-        static void forward(int client_fd, int backend_fd); // Method to forward data between client and backend
+        // Returns true if the backend connection is still healthy and can be reused
+        static bool forward(int client_fd, int backend_fd);
 };

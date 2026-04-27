@@ -114,12 +114,16 @@ void Listener::run()
 
 
         pool.enqueue([this, connected_socket, backend_fd, index]() {
-            Proxy::forward(connected_socket, backend_fd);
+            bool backend_alive = Proxy::forward(connected_socket, backend_fd);
             {
                 std::lock_guard<std::mutex> lock(counts_mutex_);
                 connection_counts_[index]--;
             }
-            pools_[index]->release(backend_fd);
+            if (backend_alive) {
+                pools_[index]->release(backend_fd); // Connection still healthy, return to pool
+            } else {
+                close(backend_fd); // Backend closed its side, don't return a dead fd to the pool
+            }
             close(connected_socket);
         });
     }   
