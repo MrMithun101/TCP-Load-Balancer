@@ -20,7 +20,7 @@ namespace { using Clock = std::chrono::steady_clock; }
 Listener::Listener(Config config, Connector connector, Connector probe)
     : config_(std::move(config)), tls_context_(config_), server_(listen_socket(config_.bind, config_.port)),
       metrics_server_(listen_socket(config_.metrics_bind, config_.metrics_port)),
-      metrics_(config_.backends, config_.mode == "http", tls_context_.get() != nullptr), connector_(connector), probe_(probe) {
+      metrics_(config_.backends, config_.mode == "http", tls_context_.get() != nullptr, config_.http_rate_limit_rps > 0), connector_(connector), probe_(probe) {
     for (const auto& endpoint : config_.backends) backends_.push_back({resolve(endpoint)});
     if (config_.mode == "http")
         http_ = std::make_unique<HttpProxy>(config_, metrics_, stopping_,

@@ -36,7 +36,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     ports: ["127.0.0.1:8080:8080", "127.0.0.1:9090:9090"]
-    command: ["--bind", "0.0.0.0", "--metrics-bind", "0.0.0.0", "--backends", "backend1:8081,backend2:8081,backend3:8081", "--strategy", "${LB_STRATEGY:-round-robin}", "--workers", "${LB_WORKERS:-32}", "--mode", "${LB_MODE:-l4}"]
+    command: ["--bind", "0.0.0.0", "--metrics-bind", "0.0.0.0", "--backends", "backend1:8081,backend2:8081,backend3:8081", "--strategy", "${LB_STRATEGY:-round-robin}", "--workers", "${LB_WORKERS:-32}", "--mode", "${LB_MODE:-l4}", "--http-rate-limit-rps", "${LB_RATE_RPS:-0}", "--http-rate-limit-burst", "${LB_RATE_BURST:-100}", "--http-rate-limit-max-ips", "${LB_RATE_MAX_IPS:-4096}", "--http-rate-limit-idle-ms", "${LB_RATE_IDLE_MS:-60000}"]
     depends_on:
       backend1: {condition: service_healthy}
       backend2: {condition: service_healthy}

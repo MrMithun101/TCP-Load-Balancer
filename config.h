@@ -24,6 +24,9 @@ struct Config {
     size_t http_max_header_bytes = 16384, http_max_body_bytes = 1048576;
     size_t http_max_response_bytes = 4194304, http_pool_size = 8;
     int http_pool_idle_ms = 5000;
+    double http_rate_limit_rps = 0; // Zero disables HTTP request admission limiting.
+    size_t http_rate_limit_burst = 100, http_rate_limit_max_ips = 4096;
+    int http_rate_limit_idle_ms = 60000;
     std::vector<HttpRoute> routes;
     std::vector<Endpoint> backends = {
         {"127.0.0.1", 9091}, {"127.0.0.1", 9092}, {"127.0.0.1", 9093}};

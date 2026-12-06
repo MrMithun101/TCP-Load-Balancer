@@ -52,7 +52,7 @@ struct TrafficCounters { Counter upstream, downstream; };
 
 class Metrics {
 public:
-    explicit Metrics(const std::vector<Endpoint>& endpoints, bool http_enabled = false, bool tls_enabled = false);
+    explicit Metrics(const std::vector<Endpoint>& endpoints, bool http_enabled = false, bool tls_enabled = false, bool rate_limit_enabled = false);
     BackendMetrics& backend(size_t index) noexcept { return *backends_[index]; }
     void finish(size_t backend, SessionStatus status, std::chrono::steady_clock::duration elapsed) noexcept;
     HttpBackendMetrics& http_backend(size_t index) noexcept { return *http_backends_[index]; }
@@ -63,11 +63,14 @@ public:
     Histogram connect_duration, session_duration;
     Counter http_started, http_active, http_aborted, http_log_dropped;
     Histogram http_duration{true}; // HTTP requests also get 50us/100us/250us/500us buckets.
+    std::array<Counter, 2> http_rate_limited; // Relaxed rejection counters: tokens and capacity; no per-IP labels.
+    Counter http_rate_limit_buckets, http_rate_limit_evictions;
     Counter tls_active;
     std::array<Counter, 4> tls_handshakes; // Relaxed telemetry slots: success, error, timeout, cancelled.
     Histogram tls_handshake_duration{true};
 private:
     bool tls_enabled_;
+    bool rate_limit_enabled_;
     std::vector<std::unique_ptr<BackendMetrics>> backends_; // Fixed before threads start; last entry is "none".
     std::vector<std::string> labels_; // Pre-escaped labels bound cardinality to configured backends.
     std::vector<std::unique_ptr<HttpBackendMetrics>> http_backends_; // Allocated only in HTTP mode, before threads start.

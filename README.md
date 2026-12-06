@@ -2,7 +2,7 @@
 
 A C++17 L4 TCP proxy with optional HTTP/1.1 mode and nonblocking OpenSSL TLS termination, round-robin and least-connections routing, backend health checks, bounded concurrency, Prometheus metrics, provisioned Grafana dashboards, and reproducible failure experiments. Runs on Linux (`epoll`) and macOS (`poll`).
 
-The local implementation and Docker demo are tested. Terraform and GitHub Actions configurations are included for a **three-instance EC2 deployment**; live AWS deployment and the hosted Actions workflows have not been run yet. See [validation status](docs/validation.md).
+The local implementation and Docker demo are tested. The [Phase 3 hosted CI run](https://github.com/MrMithun101/TCP-Load-Balancer/actions/runs/47619675468) passed native macOS/Linux, Linux sanitizers, containers/TLS monitoring, and Terraform validation. Terraform and deployment workflows target a **three-instance EC2 deployment**; live AWS remains unverified. See [validation status](docs/validation.md) for phase-specific evidence.
 
 ## Run the demo
 
@@ -58,6 +58,17 @@ LB_MODE=http docker compose up -d proxy
 ```
 
 The script creates a private mode-0600 key and seven-day self-signed localhost certificate without overwriting existing files. [Phase 3 design and configuration](docs/phase3-tls.md) covers native usage, certificate trust, limits, and `tls_lb_handshake_duration_seconds` plus bounded outcome counters. Backends and admin monitoring keep their existing protocols. HTTP and TCP metrics retain their separate meanings.
+
+## Per-IP HTTP rate limiting (Phase 4)
+
+HTTP admission can enforce a configurable request rate and burst for each actual socket peer. It shares quotas across workers/connections, rejects excess requests with `429` and `Retry-After`, and uses bounded sharded storage with safe idle eviction. Forwarding headers cannot change the quota key. Limits are disabled by default and apply to HTTP after optional TLS termination.
+
+```bash
+LB_MODE=http LB_RATE_RPS=5 LB_RATE_BURST=10 docker compose up -d --build --wait --wait-timeout 240
+# TLS: add the same rate variables to the Phase 3 overlay command.
+```
+
+The [Phase 4 design and commands](docs/phase4-rate-limiting.md) explain header-time admission, storage limits, capacity rejections, retry estimates, and NAT/sharding trade-offs. The HTTP dashboard includes rejection reasons and bucket/eviction metrics. L4 forwarding keeps its existing behavior; a positive HTTP rate with `--mode l4` is rejected at startup.
 
 ## Build and test natively
 
@@ -133,7 +144,7 @@ The metrics endpoint follows the [Prometheus text format and metric conventions]
 | `tcp_lb_sessions_total{backend,status}` | Finished L4 sessions; status is a transport outcome, not an HTTP code |
 | `tcp_lb_session_duration_seconds` | Worker session lifetime histogram, excluding queue time; not HTTP latency |
 | `tcp_lb_backend_health_check_failures_total{backend=...}` | Every failed active TCP probe |
-| `tcp_lb_rate_limited_total` | Always-zero placeholder; rate limiting is not implemented |
+| `tcp_lb_rate_limited_total` | Compatibility zero; L4 has no admission limiter. HTTP rejections use `http_lb_rate_limited_total{reason}` |
 | `tcp_lb_bytes_upstream_total` / `tcp_lb_bytes_downstream_total` | Forwarded payload bytes, updated during live sessions |
 
 Useful queries:
@@ -150,6 +161,8 @@ In default L4 mode, payloads remain opaque and no HTTP request metrics are infer
 ## Verification and measured results
 
 The 16-test L4 socket regression suite includes injected connect/background exceptions, live byte accounting, slow admin clients, concurrent scrape invariants, and routing distribution, concurrent keep-alive/session isolation, least-connections reservations, multi-megabyte binary forwarding, half-closes, passive failover, active recovery, total outage, bounded queues, idle deadlines, abrupt disconnects, invalid settings, and shutdown. Phase 2 adds 22 HTTP integration tests plus deterministic parser cases and 10,000 seeded malformed-input trials. Phase 3 adds 12 TLS integration tests and a C++ fixture forcing readiness retries, buffered reads, backpressure, and clean TLS closure in TLS 1.2/1.3.
+
+Phase 4 adds deterministic limiter tests and 15 socket tests for request admission, bounded storage, concurrency, early 429/Retry-After, forwarded-header spoof resistance, and HTTPS. The second-source-IP socket case runs on Linux; macOS skips it when 127.0.0.2 is unavailable, with independent-IP and capacity unit coverage retained.
 
 ```bash
 docker build --target test -t tcp-lb-test .
@@ -185,6 +198,7 @@ GitHub Actions builds/tests on Linux and macOS and validates Terraform. The sepa
 | `http_parser.cpp/h` | Incremental HTTP framing, strict limits, and validation |
 | `http_proxy.cpp/h`, `http_io.cpp/h` | HTTP request lifecycle, routing, serialization, deadlines, epoll/poll I/O |
 | `http_pool.cpp/h`, `http_log.cpp/h` | Exclusive HTTP socket reuse and bounded asynchronous request logs |
+| `rate_limiter.cpp/h` | Shared per-peer token buckets, safe lazy eviction, and bounded shard capacities |
 | `proxy.cpp/h` | Nonblocking bidirectional forwarding and half-closes |
 | `tls.cpp/h`, `tls_proxy.cpp`, `readiness.h` | OpenSSL context/worker streams, encrypted L4 relay, shared session readiness |
 | `network.cpp/h` | RAII sockets, startup DNS, bounded connects |

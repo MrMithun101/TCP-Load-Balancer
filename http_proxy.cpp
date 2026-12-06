@@ -11,12 +11,13 @@
 
 namespace {
 HttpDeadline after(int ms) { return HttpClock::now() + std::chrono::milliseconds(ms); }
-std::string peer_ip(int fd) {
+std::string peer_ip(int fd, uint32_t& key) {
     sockaddr_in address{};
     socklen_t size = sizeof(address);
     char text[INET_ADDRSTRLEN]{};
-    if (getpeername(fd, reinterpret_cast<sockaddr*>(&address), &size) < 0 ||
-        !inet_ntop(AF_INET, &address.sin_addr, text, sizeof(text))) return "unknown";
+    if (getpeername(fd, reinterpret_cast<sockaddr*>(&address), &size) < 0 || address.sin_family != AF_INET ||
+        !inet_ntop(AF_INET, &address.sin_addr, text, sizeof(text))) throw IoError(IoStatus::Error);
+    key = address.sin_addr.s_addr;
     return text;
 }
 std::vector<std::string> nominated(const HttpMessage& message) {
@@ -71,21 +72,22 @@ std::string serialize(const HttpMessage& message, bool request, bool head, bool 
     }
     return output;
 }
-std::string error_response(int status, const std::string& id, bool head) {
+std::string error_response(int status, const std::string& id, bool head, uint64_t retry_after) {
     const char* reason = status == 400 ? "Bad Request" : status == 404 ? "Not Found" : status == 408 ? "Request Timeout" :
         status == 413 ? "Content Too Large" : status == 417 ? "Expectation Failed" :
-        status == 431 ? "Request Header Fields Too Large" : status == 501 ? "Not Implemented" :
+        status == 429 ? "Too Many Requests" : status == 431 ? "Request Header Fields Too Large" : status == 501 ? "Not Implemented" :
         status == 502 ? "Bad Gateway" : status == 504 ? "Gateway Timeout" : "Internal Server Error";
     std::string body = std::to_string(status) + " " + reason + "\n";
+    std::string extra = status == 429 ? "retry-after: " + std::to_string(retry_after) + "\r\ncache-control: no-store\r\n" : "";
     return "HTTP/1.1 " + std::to_string(status) + " " + reason + "\r\nconnection: close\r\ncontent-type: text/plain\r\nx-request-id: " +
-        id + "\r\ncontent-length: " + std::to_string(body.size()) + "\r\n\r\n" + (head ? "" : body);
+        id + "\r\n" + extra + "content-length: " + std::to_string(body.size()) + "\r\n\r\n" + (head ? "" : body);
 }
 }
 
 HttpProxy::HttpProxy(const Config& config, Metrics& metrics, const std::atomic<bool>& stopping,
                      Reserve reserve, Release release, Open open)
     : config_(config), metrics_(metrics), stopping_(stopping), reserve_(std::move(reserve)),
-      release_(std::move(release)), open_(std::move(open)),
+      release_(std::move(release)), open_(std::move(open)), limiter_(config, metrics),
       pool_(config.backends.size(), config.http_pool_size, config.http_pool_idle_ms, metrics), log_(metrics.http_log_dropped) {
     defaults_.resize(config.backends.size());
     std::iota(defaults_.begin(), defaults_.end(), 0);
@@ -109,10 +111,11 @@ const std::vector<size_t>& HttpProxy::route(const HttpMessage& request) const {
     return best->backends;
 }
 
-HttpMessage HttpProxy::read_request(HttpIO& client, std::string& pending, Progress& progress) {
+HttpMessage HttpProxy::read_request(HttpIO& client, std::string& pending, Progress& progress, uint32_t peer) {
     HttpParser parser(HttpParser::Kind::Request, config_.http_max_header_bytes, config_.http_max_body_bytes);
     auto deadline = after(config_.idle_timeout_ms);
     bool continued = false;
+    bool admitted = !limiter_.enabled();
     while (true) {
         if (pending.empty()) {
             char bytes[16384];
@@ -129,10 +132,19 @@ HttpMessage HttpProxy::read_request(HttpIO& client, std::string& pending, Progre
             metrics_.http_started.add(); metrics_.http_active.add();
         }
         size_t used;
-        try { used = parser.feed(pending); }
+        try { used = parser.feed(pending, !admitted); }
         catch (...) { progress.head = parser.message().method == "HEAD"; throw; }
         progress.head = parser.message().method == "HEAD";
         pending.erase(0, used);
+        if (parser.headers_complete() && !admitted) {
+            if (parser.message().has("x-request-id")) progress.id = parser.message().header("x-request-id");
+            auto decision = limiter_.allow(peer);
+            if (!decision.allowed) {
+                progress.retry_after = decision.retry_after;
+                throw HttpError(429, "HTTP peer admission limit");
+            }
+            admitted = true;
+        }
         if (parser.complete()) {
             auto request = parser.take();
             if (request.has("x-request-id")) progress.id = request.header("x-request-id");
@@ -218,7 +230,8 @@ HttpProxy::Reply HttpProxy::forward(const HttpMessage& request, const std::strin
 
 SessionStatus HttpProxy::serve(int fd, TlsStream* tls) {
     HttpIO client(fd, stopping_, tls);
-    std::string pending, peer = peer_ip(fd);
+    uint32_t peer_key = 0;
+    std::string pending, peer = peer_ip(fd, peer_key);
     while (!stopping_.load(std::memory_order_relaxed)) {
         Progress progress{false, false, false, config_.backends.size(), 0, HttpClock::now(), {}};
         auto record = on_scope_exit([&] {
@@ -236,7 +249,7 @@ SessionStatus HttpProxy::serve(int fd, TlsStream* tls) {
             catch (...) { metrics_.http_log_dropped.add(); }
         });
         try {
-            auto request = read_request(client, pending, progress);
+            auto request = read_request(client, pending, progress, peer_key);
             auto reply = forward(request, peer, progress);
             progress.status = reply.final.status;
             auto deadline = after(config_.http_write_timeout_ms);
@@ -249,7 +262,7 @@ SessionStatus HttpProxy::serve(int fd, TlsStream* tls) {
         } catch (const HttpError& error) {
             progress.status = error.status;
             try {
-                client.write(error_response(error.status, progress.id, progress.head), after(config_.http_write_timeout_ms), metrics_.traffic.downstream);
+                client.write(error_response(error.status, progress.id, progress.head, progress.retry_after), after(config_.http_write_timeout_ms), metrics_.traffic.downstream);
                 progress.delivered = true;
             } catch (const IoError&) { return SessionStatus::Error; }
             return SessionStatus::Completed;

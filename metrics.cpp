@@ -42,7 +42,8 @@ void Histogram::write(std::ostream& out, const char* name, const char* help) con
         << name << "_sum " << static_cast<double>(sum_ns_.value()) / 1e9 << '\n';
 }
 
-Metrics::Metrics(const std::vector<Endpoint>& endpoints, bool http_enabled, bool tls_enabled) : tls_enabled_(tls_enabled) {
+Metrics::Metrics(const std::vector<Endpoint>& endpoints, bool http_enabled, bool tls_enabled, bool rate_limit_enabled)
+    : tls_enabled_(tls_enabled), rate_limit_enabled_(rate_limit_enabled) {
     for (const auto& endpoint : endpoints) labels_.push_back(escape_label(endpoint.label()));
     labels_.push_back("none");
     for (size_t i = 0; i < labels_.size(); ++i) backends_.push_back(std::make_unique<BackendMetrics>());
@@ -83,7 +84,7 @@ std::string Metrics::render(const std::vector<BackendSnapshot>& snapshots) const
     metric("tcp_lb_bytes_upstream_total", "counter", "Payload bytes successfully forwarded to backends, including live sessions.", traffic.upstream.value());
     metric("tcp_lb_bytes_downstream_total", "counter", "Payload bytes successfully forwarded to clients, including live sessions.", traffic.downstream.value());
     metric("tcp_lb_background_errors_total", "counter", "Unexpected admin or health service failures triggering shutdown.", background_errors.value());
-    metric("tcp_lb_rate_limited_total", "counter", "Reserved for Phase 4; no rate limiter exists and this is always zero.", 0);
+    metric("tcp_lb_rate_limited_total", "counter", "No L4 admission limiter; HTTP admission telemetry uses a separate metric family.", 0);
     metric("tcp_lb_uptime_seconds", "gauge", "Seconds since process start.", std::chrono::duration<double>(std::chrono::steady_clock::now()-started_).count());
     family(out, "tcp_lb_backend_up", "gauge", "Last TCP probe or passive connect-failure state.");
     family(out, "tcp_lb_backend_active_connections", "gauge", "Reserved and established sessions per backend.");
@@ -117,12 +118,18 @@ std::string Metrics::render(const std::vector<BackendSnapshot>& snapshots) const
         tls_handshake_duration.write(out, "tls_lb_handshake_duration_seconds", "Client TLS handshake attempt lifetime including failures and timeouts; excludes queue wait and HTTP processing.");
     }
     if (!http_backends_.empty()) {
+        metric("http_lb_rate_limit_enabled", "gauge", "Whether HTTP per-peer request limiting is configured.", rate_limit_enabled_);
+        metric("http_lb_rate_limit_buckets", "gauge", "Stored IP buckets including stale entries awaiting lazy cleanup; bounded by configured capacity.", http_rate_limit_buckets.value());
+        metric("http_lb_rate_limit_evictions_total", "counter", "Stale IP buckets removed after safe full-refill idle age.", http_rate_limit_evictions.value());
+        family(out, "http_lb_rate_limited_total", "counter", "Proxy-generated 429 decisions by bounded reason; not TCP connection rejection or upstream 429 status.");
+        out << "http_lb_rate_limited_total{reason=\"tokens\"} " << http_rate_limited[0].value() << '\n'
+            << "http_lb_rate_limited_total{reason=\"capacity\"} " << http_rate_limited[1].value() << '\n';
         metric("http_lb_started_requests_total", "counter", "Requests begun including malformed or aborted input.", http_started.value());
         metric("http_lb_active_requests", "gauge", "HTTP requests being parsed forwarded or delivered.", http_active.value());
         metric("http_lb_aborted_requests_total", "counter", "Begun requests whose final response was not fully written to the client.", http_aborted.value());
         metric("http_lb_log_dropped_total", "counter", "Request log records dropped on contention backpressure or shutdown.", http_log_dropped.value());
         family(out, "http_lb_requests_total", "counter", "Selected final HTTP responses by backend and status code; client delivery can still abort.");
-        constexpr std::array<int, 11> common{200, 400, 404, 408, 413, 417, 431, 500, 501, 502, 504};
+        constexpr std::array<int, 12> common{200, 400, 404, 408, 413, 417, 429, 431, 500, 501, 502, 504};
         for (size_t i = 0; i < http_backends_.size(); ++i) {
             for (int status = 100; status <= 599; ++status) {
                 uint64_t value = http_backends_[i]->requests[static_cast<size_t>(status-100)].value();

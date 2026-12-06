@@ -5,7 +5,7 @@ comma := ,
 CPPFLAGS += $(if $(OPENSSL_PREFIX),-I$(OPENSSL_PREFIX)/include)
 LDFLAGS += $(if $(OPENSSL_PREFIX),-L$(OPENSSL_PREFIX)/lib -Wl$(comma)-rpath$(comma)$(OPENSSL_PREFIX)/lib)
 LDLIBS += -lssl -lcrypto
-CORE = listener.cpp proxy.cpp thread_pool.cpp network.cpp admin.cpp metrics.cpp http_parser.cpp http_io.cpp http_pool.cpp http_proxy.cpp http_log.cpp tls.cpp tls_proxy.cpp
+CORE = listener.cpp proxy.cpp thread_pool.cpp network.cpp admin.cpp metrics.cpp http_parser.cpp http_io.cpp http_pool.cpp http_proxy.cpp http_log.cpp tls.cpp tls_proxy.cpp rate_limiter.cpp
 SOURCES = main.cpp $(CORE)
 .PHONY: all test clean
 all: out/proxy
@@ -21,10 +21,15 @@ out/http_parser_tests: tests/http_parser_tests.cpp http_parser.cpp http_parser.h
 out/tls_fixture: tests/tls_fixture.cpp tls.cpp network.cpp $(wildcard *.h)
 	mkdir -p out
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. tests/tls_fixture.cpp tls.cpp network.cpp $(LDFLAGS) $(LDLIBS) -o $@
-test: out/proxy out/exception_fixture out/http_parser_tests out/tls_fixture
+out/rate_limiter_tests: tests/rate_limiter_tests.cpp rate_limiter.cpp metrics.cpp http_parser.cpp $(wildcard *.h)
+	mkdir -p out
+	$(CXX) $(CXXFLAGS) -I. tests/rate_limiter_tests.cpp rate_limiter.cpp metrics.cpp http_parser.cpp -o $@
+test: out/proxy out/exception_fixture out/http_parser_tests out/tls_fixture out/rate_limiter_tests
 	./out/http_parser_tests
+	./out/rate_limiter_tests
 	python3 tests/integration.py --binary ./out/proxy --fault-binary ./out/exception_fixture
 	python3 tests/http_integration.py --binary ./out/proxy
 	python3 tests/tls_integration.py --binary ./out/proxy --tls-fixture ./out/tls_fixture
+	python3 tests/rate_limit_integration.py --binary ./out/proxy
 clean:
 	rm -rf out

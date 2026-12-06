@@ -32,6 +32,7 @@ add_library(tcp_lb_core STATIC
     http_log.cpp
     tls.cpp
     tls_proxy.cpp
+    rate_limiter.cpp
 )
 
 target_include_directories(tcp_lb_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -60,4 +61,10 @@ if(BUILD_TESTING)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/tls_integration.py --binary $<TARGET_FILE:proxy>
         --tls-fixture $<TARGET_FILE:tls_fixture>)
     set_tests_properties(tls_integration PROPERTIES TIMEOUT 150)
+    add_executable(rate_limiter_tests tests/rate_limiter_tests.cpp)
+    target_link_libraries(rate_limiter_tests PRIVATE tcp_lb_core)
+    add_test(NAME rate_limiter COMMAND rate_limiter_tests)
+    add_test(NAME rate_limit_integration COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/rate_limit_integration.py --binary $<TARGET_FILE:proxy>)
+    set_tests_properties(rate_limit_integration PROPERTIES TIMEOUT 150)
 endif()

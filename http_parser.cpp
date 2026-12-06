@@ -242,10 +242,10 @@ void HttpParser::line(std::string text) {
     }
 }
 
-size_t HttpParser::feed(std::string_view bytes) {
+size_t HttpParser::feed(std::string_view bytes, bool stop_after_headers) {
     size_t used = 0;
     try {
-        while (used < bytes.size() && !complete()) {
+        while (used < bytes.size() && !complete() && !(stop_after_headers && headers_complete_)) {
             if (state_ == State::Fixed || state_ == State::ChunkData || state_ == State::UntilEof) {
                 size_t count = bytes.size()-used;
                 if (state_ != State::UntilEof) count = static_cast<size_t>(std::min<uint64_t>(remaining_, count));

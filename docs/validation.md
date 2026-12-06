@@ -1,3 +1,36 @@
+# Validation status — Phase 4, December 6, 2026
+
+## Strict builds and regression tests
+
+- Native macOS arm64/Apple Clang 21 and Linux arm64/Debian bookworm/GCC 12.2 builds passed with `-Wall -Wextra -Wpedantic -Werror`.
+- Preserved and passed the original 16 L4, 22 HTTP, and 12 TLS socket tests, plus deterministic parser cases and 10,000 seeded malformed-input trials.
+- Eight deterministic limiter scenarios passed, covering burst/refill and retry rounding, clock ordering, disabled storage, safe expiry, full capacity, 10,000-IP bounded churn, bounded cleanup work, concurrent same/distinct peers, header pauses, and invalid settings.
+- Fifteen new rate-limit socket cases cover request admission, 429/Retry-After/HEAD/log/metric behavior, shared budgets, spoof resistance, pipelines and fragmented bodies, early rejection before Continue/body, non-refunded body failure, original parse/size errors, concurrency, and verified TLS 1.2/1.3.
+- macOS ran 64 socket cases successfully and skipped the second-source-IP case because 127.0.0.2 is unavailable. Linux passed the full suites. The distinct-source/capacity case was also explicitly run with the final Linux runtime binary in an isolated loopback container: one case run, zero skipped (`out/phase4-linux-source-ip.log`).
+
+## ASan and UBSan
+
+- The complete native suites passed under ASan/UBSan; native macOS uses `detect_leaks=0` because LeakSanitizer is unavailable on that platform.
+- Linux CMake release and ASan/UBSan with `detect_leaks=1` each passed all six CTest groups. Command: `BUILDX_GIT_INFO=false docker build --target sanitize-test --output=type=cacheonly .`.
+- No sanitizer findings were reported. Logs: `out/phase4-native-release.log`, `out/phase4-native-sanitize.log`, and `out/phase4-linux-checks.log`.
+
+## Docker, metrics, and dashboard
+
+- The rebuilt L4 demo passed backend stop/restart recovery: all 60 post-convergence requests reached survivors, then responses from all three backends returned. All 16 L4 Grafana queries passed. Evidence: `out/phase4-l4-container-fault.json` and `out/phase4-l4-monitoring.json`.
+- Fresh limited plaintext and certificate-verified TLS demos each admitted three requests, rejected a body-free POST and a HEAD with 429/Retry-After, retained IDs, and left upstream traffic unchanged on rejection. Each report confirms one stored bucket and all 15 provisioned HTTP dashboard queries. Reports: `out/phase4-http-monitoring.json` and `out/phase4-tls-monitoring.json`.
+- Prometheus `promtool` accepted L4 and both limited HTTP/TLS expositions, the scrape configuration, and all four alert rules. New rate-limit panels were visually inspected: rejection reasons, stored buckets, evictions, and the 0–1 enabled state.
+- The local demo is now HTTPS on port 8080, with HTTP limiting enabled at 5 requests/second, burst 10, maximum 4096 stored IP buckets, and a 60-second idle floor. This is demo configuration, not a throughput measurement. The data listener requires the generated local certificate for verification; monitoring retains its existing local plaintext ports.
+
+## Supporting checks and scope
+
+- Python/YAML/dashboard JSON syntax and changed-file whitespace checks passed. Checked-source hashes, build/test logs, metric snapshots, monitoring reports, and a review diff are retained in ignored `out/` (`phase4-checks.json`, `phase4-checked-source-sha256.json`, `phase4.patch`).
+- The [previous Phase 3 GitHub Actions run](https://github.com/MrMithun101/TCP-Load-Balancer/actions/runs/47619675468) passed all four hosted jobs after the earlier push. Phase 4 CI includes the extended suites and HTTP/TLS quota demos. At this local validation checkpoint, the new workflow had not yet run on hosted Actions; its result is tracked separately in GitHub Actions after publication.
+- This record covers local Phase 4 checks. No new throughput benchmark, live AWS deployment, or Phase 5 failover work was performed.
+
+See [Phase 4 design, configuration, and trade-offs](phase4-rate-limiting.md). Phase 4 is complete; work stopped before Phase 5.
+
+---
+
 # Validation status — Phase 3, December 6, 2026
 
 ## Strict builds and regression tests

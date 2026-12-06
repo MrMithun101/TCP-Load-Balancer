@@ -1,5 +1,6 @@
 #include "listener.h"
 #include "http_parser.h"
+#include <cmath>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -10,6 +11,13 @@ int number(const std::string& text, int minimum, int maximum) {
     size_t end = 0;
     int value = std::stoi(text, &end);
     if (end != text.size() || value < minimum || value > maximum) throw std::runtime_error("invalid numeric value: " + text);
+    return value;
+}
+double request_rate(const std::string& text) {
+    size_t end = 0;
+    double value = std::stod(text, &end);
+    if (end != text.size() || !std::isfinite(value) || value < 0 || value > 1000000 || (value > 0 && value < .001))
+        throw std::runtime_error("HTTP rate must be 0 (disabled) or 0.001 to 1000000 requests/second");
     return value;
 }
 void usage() {
@@ -39,7 +47,11 @@ void usage() {
         "  --http-max-body-bytes N      Decoded client body limit (1048576)\n"
         "  --http-max-response-bytes N  Decoded upstream body limit (4194304)\n"
         "  --http-pool-size N           Maximum idle sockets per backend; 0 disables (8)\n"
-        "  --http-pool-idle-ms N        Idle socket reuse TTL (5000)\n";
+        "  --http-pool-idle-ms N        Idle socket reuse TTL (5000)\n"
+        "  --http-rate-limit-rps N      Per-peer requests/second; 0 disables (0)\n"
+        "  --http-rate-limit-burst N    Initial and maximum whole tokens (100)\n"
+        "  --http-rate-limit-max-ips N  Total stored IP cap across shards (4096)\n"
+        "  --http-rate-limit-idle-ms N  Idle eviction floor; at least full refill (60000)\n";
 }
 }
 int main(int argc, char* argv[]) {
@@ -75,6 +87,10 @@ int main(int argc, char* argv[]) {
             else if (key == "--http-max-response-bytes") config.http_max_response_bytes = static_cast<size_t>(number(value, 0, 33554432));
             else if (key == "--http-pool-size") config.http_pool_size = static_cast<size_t>(number(value, 0, 1024));
             else if (key == "--http-pool-idle-ms") config.http_pool_idle_ms = number(value, 1, 3600000);
+            else if (key == "--http-rate-limit-rps") config.http_rate_limit_rps = request_rate(value);
+            else if (key == "--http-rate-limit-burst") config.http_rate_limit_burst = static_cast<size_t>(number(value, 1, 1000000));
+            else if (key == "--http-rate-limit-max-ips") config.http_rate_limit_max_ips = static_cast<size_t>(number(value, 1, 1000000));
+            else if (key == "--http-rate-limit-idle-ms") config.http_rate_limit_idle_ms = number(value, 1, 3600000);
             else if (key == "--route") {
                 auto first = value.find(','), second = first == std::string::npos ? first : value.find(',', first+1);
                 if (first == std::string::npos || second == std::string::npos) throw std::runtime_error("route expects HOST,PREFIX,INDEX,...");
@@ -113,6 +129,8 @@ int main(int argc, char* argv[]) {
         if (config.strategy != "round-robin" && config.strategy != "least-conn") throw std::runtime_error("strategy must be round-robin or least-conn");
         if (config.backends.empty() || config.backends.size() > 128) throw std::runtime_error("expected 1 to 128 backends");
         if (config.mode != "l4" && config.mode != "http") throw std::runtime_error("mode must be l4 or http");
+        if (config.mode != "http" && config.http_rate_limit_rps > 0)
+            throw std::runtime_error("HTTP request rate limiting requires --mode http");
         for (const auto& route : config.routes)
             for (size_t index : route.backends)
                 if (index >= config.backends.size()) throw std::runtime_error("route backend index out of range");

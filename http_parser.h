@@ -30,7 +30,7 @@ class HttpParser {
 public:
     enum class Kind { Request, Response };
     HttpParser(Kind kind, size_t max_header, size_t max_body, bool head_response = false);
-    size_t feed(std::string_view bytes);
+    size_t feed(std::string_view bytes, bool stop_after_headers = false);
     void eof();
     bool complete() const;
     bool headers_complete() const { return headers_complete_; }

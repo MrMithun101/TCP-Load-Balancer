@@ -3,6 +3,6 @@
 services:
   proxy:
     user: "${TLS_UID:-1000}:${TLS_GID:-1000}"
-    command: ["--bind", "0.0.0.0", "--metrics-bind", "0.0.0.0", "--backends", "backend1:8081,backend2:8081,backend3:8081", "--strategy", "${LB_STRATEGY:-round-robin}", "--workers", "${LB_WORKERS:-32}", "--mode", "${LB_MODE:-http}", "--tls-cert", "/run/tls/server.crt", "--tls-key", "/run/tls/server.key"]
+    command: ["--bind", "0.0.0.0", "--metrics-bind", "0.0.0.0", "--backends", "backend1:8081,backend2:8081,backend3:8081", "--strategy", "${LB_STRATEGY:-round-robin}", "--workers", "${LB_WORKERS:-32}", "--mode", "${LB_MODE:-http}", "--tls-cert", "/run/tls/server.crt", "--tls-key", "/run/tls/server.key", "--http-rate-limit-rps", "${LB_RATE_RPS:-0}", "--http-rate-limit-burst", "${LB_RATE_BURST:-100}", "--http-rate-limit-max-ips", "${LB_RATE_MAX_IPS:-4096}", "--http-rate-limit-idle-ms", "${LB_RATE_IDLE_MS:-60000}"]
     volumes:
       - ./out/certs:/run/tls:ro

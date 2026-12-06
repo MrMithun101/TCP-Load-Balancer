@@ -47,6 +47,16 @@ jobs:
           TLS_UID=$(id -u) TLS_GID=$(id -g) docker compose -f compose.yaml -f compose.tls.yaml up -d --wait --wait-timeout 180 proxy
           python3 tools/monitoring_smoke.py --http --tls-ca out/certs/server.crt
           docker compose exec -T prometheus promtool check metrics < out/phase3-tls-metrics.prom
+      - name: Verify bounded HTTP rate limiting
+        run: |
+          LB_MODE=http LB_RATE_RPS=0.001 LB_RATE_BURST=3 docker compose up -d --wait --wait-timeout 180 proxy
+          python3 tools/rate_limit_smoke.py
+          docker compose exec -T prometheus promtool check metrics < out/phase4-http-metrics.prom
+      - name: Verify rate limiting after TLS termination
+        run: |
+          TLS_UID=$(id -u) TLS_GID=$(id -g) LB_RATE_RPS=0.001 LB_RATE_BURST=3 docker compose -f compose.yaml -f compose.tls.yaml up -d --wait --wait-timeout 180 proxy
+          python3 tools/rate_limit_smoke.py --tls-ca out/certs/server.crt
+          docker compose exec -T prometheus promtool check metrics < out/phase4-tls-metrics.prom
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -59,6 +69,10 @@ jobs:
             out/phase2-http-metrics.prom
             out/phase3-tls-monitoring.json
             out/phase3-tls-metrics.prom
+            out/phase4-http-monitoring.json
+            out/phase4-http-metrics.prom
+            out/phase4-tls-monitoring.json
+            out/phase4-tls-metrics.prom
       - run: docker compose down
         if: always()
   terraform:

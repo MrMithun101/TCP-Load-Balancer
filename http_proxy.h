@@ -4,6 +4,7 @@
 #include "http_log.h"
 #include "http_parser.h"
 #include "http_pool.h"
+#include "rate_limiter.h"
 #include <atomic>
 #include <functional>
 
@@ -22,9 +23,10 @@ private:
         int status = 0;
         HttpDeadline started = HttpClock::now();
         std::string id;
+        uint64_t retry_after = 0;
     };
     struct Reply { HttpMessage final; std::vector<HttpMessage> informational; };
-    HttpMessage read_request(HttpIO& client, std::string& pending, Progress& progress);
+    HttpMessage read_request(HttpIO& client, std::string& pending, Progress& progress, uint32_t peer);
     Reply read_response(HttpIO& backend, const HttpMessage& request, HttpDeadline deadline);
     Reply forward(const HttpMessage& request, const std::string& peer, Progress& progress);
     const std::vector<size_t>& route(const HttpMessage& request) const;
@@ -35,6 +37,7 @@ private:
     Reserve reserve_;
     Release release_;
     Open open_;
+    RateLimiter limiter_; // One bounded shared admission table; it is independent of backend selection.
     HttpPool pool_;
     HttpLog log_;
     std::vector<size_t> defaults_;
