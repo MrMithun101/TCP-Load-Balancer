@@ -29,8 +29,8 @@ void usage() {
         "  --metrics-port PORT       Metrics/health port (9090)\n"
         "  --backends HOST:PORT,...  IPv4 or DNS; resolved at startup\n"
         "  --strategy NAME           round-robin or least-conn\n"
-        "  --workers N               Concurrent TCP sessions (32)\n"
-        "  --max-queue N             Waiting client limit (128)\n"
+        "  --workers N               L4 stream / HTTP job worker limit (32)\n"
+        "  --max-queue N             Task queue; HTTP client cap is N + workers (128)\n"
         "  --connect-timeout-ms N    Per-backend connect deadline (250)\n"
         "  --idle-timeout-ms N       Inactivity limit (30000)\n"
         "  --health-interval-ms N    Delay between probe sweeps (1000)\n";

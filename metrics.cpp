@@ -76,8 +76,8 @@ std::string Metrics::render(const std::vector<BackendSnapshot>& snapshots) const
     metric("tcp_lb_connections_total", "counter", "Accepted client TCP connections, not HTTP requests.", accepted.value());
     metric("tcp_lb_active_connections", "gauge", "Worker sessions including backend connection attempts.", active.value());
     metric("tcp_lb_queued_connections", "gauge", "Accepted clients awaiting dispatch or queue admission.", queued.value());
-    metric("tcp_lb_rejected_connections_total", "counter", "Clients rejected because the task queue is full.", rejected.value());
-    metric("tcp_lb_completed_connections_total", "counter", "Finished worker sessions including errors and shutdown.", completed.value());
+    metric("tcp_lb_rejected_connections_total", "counter", "Clients rejected because bounded connection or task admission is full.", rejected.value());
+    metric("tcp_lb_completed_connections_total", "counter", "Finished admitted client connections including errors and shutdown.", completed.value());
     metric("tcp_lb_proxy_errors_total", "counter", "Worker sessions ending in forwarding or internal errors.", errors.value());
     metric("tcp_lb_no_backend_total", "counter", "Sessions with no eligible reachable backend.", no_backend.value());
     metric("tcp_lb_idle_timeouts_total", "counter", "Sessions closed for forwarding inactivity.", timeouts.value());
@@ -108,14 +108,16 @@ std::string Metrics::render(const std::vector<BackendSnapshot>& snapshots) const
             << "tcp_lb_backend_ejections_total{backend=\"" << labels_[i] << "\",reason=\"active\"} " << counters.ejections[0].value() << '\n'
             << "tcp_lb_backend_ejections_total{backend=\"" << labels_[i] << "\",reason=\"passive\"} " << counters.ejections[1].value() << '\n';
     }
-    family(out, "tcp_lb_sessions_total", "counter", "Finished L4 worker sessions by backend and transport outcome; status is not an HTTP code.");
+    family(out, "tcp_lb_sessions_total", "counter", "Finished client transport observations by backend and outcome; status is not an HTTP code.");
     for (size_t i = 0; i < backends_.size(); ++i) {
         for (size_t j = 0; j < statuses.size(); ++j)
             out << "tcp_lb_sessions_total{backend=\"" << labels_[i] << "\",status=\"" << statuses[j]
                 << "\"} " << backends_[i]->sessions[j].value() << '\n';
     }
     connect_duration.write(out, "tcp_lb_backend_connect_seconds", "Application TCP connect attempt duration, including failures.");
-    session_duration.write(out, "tcp_lb_session_duration_seconds", "L4 worker session lifetime including connect and forwarding; excludes queue time; not HTTP latency.");
+    session_duration.write(out, "tcp_lb_session_duration_seconds", http_backends_.empty() ?
+        "L4 worker session lifetime including connect and forwarding; excludes queue time; not HTTP latency." :
+        "Admitted HTTP-mode TCP connection lifetime including queued and parked time; not HTTP request latency.");
     if (tls_enabled_) {
         metric("tls_lb_active_handshakes", "gauge", "Client TLS handshakes in progress in data workers.", tls_active.value());
         family(out, "tls_lb_handshakes_total", "counter", "Client TLS handshake attempts by bounded outcome; not HTTP requests.");
@@ -125,6 +127,7 @@ std::string Metrics::render(const std::vector<BackendSnapshot>& snapshots) const
         tls_handshake_duration.write(out, "tls_lb_handshake_duration_seconds", "Client TLS handshake attempt lifetime including failures and timeouts; excludes queue wait and HTTP processing.");
     }
     if (!http_backends_.empty()) {
+        metric("http_lb_parked_connections", "gauge", "HTTP clients parked for first or next request readiness without occupying workers.", http_parked.value());
         metric("http_lb_retries_total", "counter", "Second backend attempts; at most one per client request, including safe pre-write connect fallback.", http_retries.value());
         metric("http_lb_retry_successes_total", "counter", "Second backend attempts yielding a complete status below 500 before client delivery.", http_retry_successes.value());
         family(out, "http_lb_backend_attempts_total", "counter", "Selected application backend attempts including setup or cancellation; excludes health probes.");

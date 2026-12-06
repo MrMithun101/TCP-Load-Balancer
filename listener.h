@@ -21,7 +21,10 @@ private:
         BackendHealth health;
         uint64_t active = 0;
     };
+    struct HttpSession;
     void serve(int client);
+    std::unique_ptr<TlsStream> handshake(int client);
+    void close_tls(int client, TlsStream* tls) noexcept;
     void check_health();
     std::string metrics();
     bool ready();

@@ -35,6 +35,7 @@ add_library(tcp_lb_core STATIC
     rate_limiter.cpp
     backend_health.cpp
     health_probe.cpp
+    http_dispatch.cpp
 )
 
 target_include_directories(tcp_lb_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -75,4 +76,7 @@ if(BUILD_TESTING)
     add_test(NAME failover_integration COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/failover_integration.py --binary $<TARGET_FILE:proxy>)
     set_tests_properties(failover_integration PROPERTIES TIMEOUT 180)
+    add_test(NAME dispatch_integration COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/dispatch_integration.py --binary $<TARGET_FILE:proxy>)
+    set_tests_properties(dispatch_integration PROPERTIES TIMEOUT 150)
 endif()

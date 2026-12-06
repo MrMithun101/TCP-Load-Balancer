@@ -1,0 +1,5 @@
+# Exploratory setup, excluded from the primary comparison
+
+These trials exposed upstream connection timeouts followed by `no live upstreams` responses in NGINX at 10,000 connections. The small origin accept backlog and 250 ms connect budget were unsuitable for that connection burst. Error logging also created an unrelated disk bottleneck. The final harness increases origin admission, explicitly provisions namespace TCP/descriptor limits, uses the same five-second connect timeout for both candidates, and directs log output to `/dev/null`.
+
+This folder preserves the original raw wrk logs, trial results, environment, exact configs, and counted error evidence. Its full telemetry and compressed complete error logs remain in the ignored local `out/phase6/preflight-full` archive; `samples_file` references in the unchanged diagnostic JSON resolve there. Use the complete `comparison` folder with `bench/summary.py`. Do not use these exploratory numbers as headline capacity or before/after results.

@@ -21,7 +21,7 @@ struct TlsResult {
     short interest = 0;
 };
 
-// An SSL object and its retry buffers belong to exactly one worker; no concurrent SSL calls.
+// An SSL object and its retry buffers have exclusive session ownership; dispatch never permits concurrent SSL calls.
 class TlsStream {
 public:
     TlsStream(SSL_CTX* context, int fd);
@@ -30,6 +30,7 @@ public:
     TlsResult write(const char* data, size_t size);
     TlsResult close_write();
     bool pending() const { return SSL_pending(ssl_.get()) > 0; }
+    bool buffered() const { return SSL_has_pending(ssl_.get()) == 1; }
     bool writing() const { return write_size_ != 0; }
     short read_interest() const { return read_interest_; }
     short write_interest() const { return write_interest_; }

@@ -8,3 +8,5 @@ infra/
 benchmarks/
 .env
 *.key
+
+bench/results/

@@ -26,7 +26,7 @@ public:
 private:
     void wait(short interest, HttpDeadline deadline);
     int fd_;
-    TlsStream* tls_; // Borrowed from the same worker; it outlives this I/O adapter.
+    TlsStream* tls_; // Borrowed from the exclusively dispatched session; it outlives this I/O adapter.
     const std::atomic<bool>& stopping_; // Cancellation is shared; joining workers protects socket/state lifetime.
 #ifdef __linux__
     Socket epoll_;

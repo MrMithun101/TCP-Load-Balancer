@@ -1,0 +1,14 @@
+Running 30s test @ http://127.0.0.1:9091/
+  4 threads and 1000 connections
+  Thread Stats   Avg      Stdev     Max   +/- Stdev
+    Latency     5.53ms   13.03ms 632.27ms   98.79%
+    Req/Sec    56.37k    12.70k   73.84k    84.60%
+  Latency Distribution
+     50%    4.02ms
+     75%    4.60ms
+     90%    5.87ms
+     99%   27.09ms
+  6711570 requests in 30.08s, 1.33GB read
+Requests/sec: 223095.85
+Transfer/sec:     45.11MB
+BENCH_JSON {"duration_seconds":30.083796,"responses":6711570,"rps":223095.848675,"p50_ms":4.016000,"p99_ms":27.090000,"bytes":1422852840,"errors":{"connect":0,"read":0,"write":0,"status":0,"timeout":0}}

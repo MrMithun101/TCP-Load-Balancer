@@ -1,0 +1,740 @@
+[
+  {
+    "duration_seconds": 30.094334,
+    "responses": 1782293,
+    "rps": 59223.540219,
+    "p50_ms": 0.323,
+    "p99_ms": 27.041,
+    "bytes": 448410328,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "proxy",
+    "connections_requested": 100,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c100",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 288.014982608397,
+    "rss_peak_mib": 5.7265625,
+    "samples_file": "proxy-c100-r1-samples.json"
+  },
+  {
+    "duration_seconds": 30.058589,
+    "responses": 2703659,
+    "rps": 89946.304532,
+    "p50_ms": 0.996,
+    "p99_ms": 9.42,
+    "bytes": 702951340,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "nginx",
+    "connections_requested": 100,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c100",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 99.48500990893034,
+    "rss_peak_mib": 24.98046875,
+    "samples_file": "nginx-c100-r1-samples.json"
+  },
+  {
+    "duration_seconds": 30.056825,
+    "responses": 2754697,
+    "rps": 91649.633652,
+    "p50_ms": 0.995,
+    "p99_ms": 7.787,
+    "bytes": 716221220,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "nginx",
+    "connections_requested": 100,
+    "repeat": 2,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c100",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 99.32115393698828,
+    "rss_peak_mib": 25.16015625,
+    "samples_file": "nginx-c100-r2-samples.json"
+  },
+  {
+    "duration_seconds": 30.098408,
+    "responses": 1838126,
+    "rps": 61070.539013,
+    "p50_ms": 0.314,
+    "p99_ms": 27.484,
+    "bytes": 462511764,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "proxy",
+    "connections_requested": 100,
+    "repeat": 2,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c100",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 289.41320152259306,
+    "rss_peak_mib": 5.71484375,
+    "samples_file": "proxy-c100-r2-samples.json"
+  },
+  {
+    "duration_seconds": 30.087867,
+    "responses": 1663865,
+    "rps": 55300.197917,
+    "p50_ms": 0.334,
+    "p99_ms": 31.214,
+    "bytes": 420237989,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 13
+    },
+    "target": "proxy",
+    "connections_requested": 100,
+    "repeat": 3,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c100",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 277.8303759239358,
+    "rss_peak_mib": 5.8515625,
+    "samples_file": "proxy-c100-r3-samples.json"
+  },
+  {
+    "duration_seconds": 30.04838,
+    "responses": 2732376,
+    "rps": 90932.556098,
+    "p50_ms": 0.986,
+    "p99_ms": 10.883,
+    "bytes": 710417760,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "nginx",
+    "connections_requested": 100,
+    "repeat": 3,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c100",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 99.38560930560185,
+    "rss_peak_mib": 24.98046875,
+    "samples_file": "nginx-c100-r3-samples.json"
+  },
+  {
+    "duration_seconds": 30.110621,
+    "responses": 1919638,
+    "rps": 63752.853188,
+    "p50_ms": 0.292,
+    "p99_ms": 1.885,
+    "bytes": 484963492,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 32
+    },
+    "target": "proxy",
+    "connections_requested": 1000,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c1000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 288.93054128056355,
+    "rss_peak_mib": 6.1015625,
+    "samples_file": "proxy-c1000-r1-samples.json"
+  },
+  {
+    "duration_seconds": 30.057937,
+    "responses": 1869430,
+    "rps": 62194.221779,
+    "p50_ms": 14.465,
+    "p99_ms": 343.629,
+    "bytes": 486051800,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 40
+    },
+    "target": "nginx",
+    "connections_requested": 1000,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c1000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 99.44531571195083,
+    "rss_peak_mib": 31.3203125,
+    "samples_file": "nginx-c1000-r1-samples.json"
+  },
+  {
+    "duration_seconds": 30.088655,
+    "responses": 1740967,
+    "rps": 57861.243715,
+    "p50_ms": 15.097,
+    "p99_ms": 75.657,
+    "bytes": 452651420,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "nginx",
+    "connections_requested": 1000,
+    "repeat": 2,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c1000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 99.52533474657821,
+    "rss_peak_mib": 32.25,
+    "samples_file": "nginx-c1000-r2-samples.json"
+  },
+  {
+    "duration_seconds": 30.084025,
+    "responses": 1890328,
+    "rps": 62834.94313,
+    "p50_ms": 0.292,
+    "p99_ms": 2.191,
+    "bytes": 477546750,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "proxy",
+    "connections_requested": 1000,
+    "repeat": 2,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c1000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 295.6904417410213,
+    "rss_peak_mib": 5.9765625,
+    "samples_file": "proxy-c1000-r2-samples.json"
+  },
+  {
+    "duration_seconds": 30.016647,
+    "responses": 1882117,
+    "rps": 62702.43975,
+    "p50_ms": 0.3,
+    "p99_ms": 2.059,
+    "bytes": 475479669,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "proxy",
+    "connections_requested": 1000,
+    "repeat": 3,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c1000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 296.5256429552501,
+    "rss_peak_mib": 5.96484375,
+    "samples_file": "proxy-c1000-r3-samples.json"
+  },
+  {
+    "duration_seconds": 30.086787,
+    "responses": 1340936,
+    "rps": 44568.9332,
+    "p50_ms": 16.948,
+    "p99_ms": 618.768,
+    "bytes": 348854704,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 2072,
+      "timeout": 458
+    },
+    "target": "nginx",
+    "connections_requested": 1000,
+    "repeat": 3,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c1000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 97.59494080513879,
+    "rss_peak_mib": 32.0625,
+    "samples_file": "nginx-c1000-r3-samples.json"
+  },
+  {
+    "duration_seconds": 30.090834,
+    "responses": 1867633,
+    "rps": 62066.508359,
+    "p50_ms": 0.294,
+    "p99_ms": 1.696,
+    "bytes": 471796664,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "proxy",
+    "connections_requested": 10000,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c10000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 296.2337345981179,
+    "rss_peak_mib": 7.1015625,
+    "samples_file": "proxy-c10000-r1-samples.json"
+  },
+  {
+    "duration_seconds": 30.05858,
+    "responses": 1469503,
+    "rps": 48887.971421,
+    "p50_ms": 34.012,
+    "p99_ms": 85.655,
+    "bytes": 382070780,
+    "errors": {
+      "connect": 0,
+      "read": 225,
+      "write": 0,
+      "status": 0,
+      "timeout": 2061
+    },
+    "target": "nginx",
+    "connections_requested": 10000,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c10000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 96.69054680114397,
+    "rss_peak_mib": 69.4296875,
+    "samples_file": "nginx-c10000-r1-samples.json"
+  },
+  {
+    "duration_seconds": 30.092542,
+    "responses": 437815,
+    "rps": 14548.953691,
+    "p50_ms": 461.658,
+    "p99_ms": 1334.218,
+    "bytes": 150654392,
+    "errors": {
+      "connect": 0,
+      "read": 252,
+      "write": 0,
+      "status": 359746,
+      "timeout": 9204
+    },
+    "target": "nginx",
+    "connections_requested": 10000,
+    "repeat": 2,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c10000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 50.75472351026005,
+    "rss_peak_mib": 110.984375,
+    "samples_file": "nginx-c10000-r2-samples.json"
+  },
+  {
+    "duration_seconds": 30.113641,
+    "responses": 1756162,
+    "rps": 58317.823474,
+    "p50_ms": 0.305,
+    "p99_ms": 2.153,
+    "bytes": 443574771,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "proxy",
+    "connections_requested": 10000,
+    "repeat": 2,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c10000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 287.5684447240026,
+    "rss_peak_mib": 7.3515625,
+    "samples_file": "proxy-c10000-r2-samples.json"
+  },
+  {
+    "duration_seconds": 30.092899,
+    "responses": 1685174,
+    "rps": 55999.058117,
+    "p50_ms": 0.319,
+    "p99_ms": 2.477,
+    "bytes": 425608135,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "target": "proxy",
+    "connections_requested": 10000,
+    "repeat": 3,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c10000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 284.68619178557293,
+    "rss_peak_mib": 7.3515625,
+    "samples_file": "proxy-c10000-r3-samples.json"
+  },
+  {
+    "duration_seconds": 30.058126,
+    "responses": 1646636,
+    "rps": 54781.725248,
+    "p50_ms": 32.865,
+    "p99_ms": 72.946,
+    "bytes": 428834158,
+    "errors": {
+      "connect": 0,
+      "read": 85,
+      "write": 0,
+      "status": 6949,
+      "timeout": 1901
+    },
+    "target": "nginx",
+    "connections_requested": 10000,
+    "repeat": 3,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c10000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 95.29092742183035,
+    "rss_peak_mib": 96.74609375,
+    "samples_file": "nginx-c10000-r3-samples.json"
+  }
+]

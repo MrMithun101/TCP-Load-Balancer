@@ -3,7 +3,7 @@
   "title": "TCP Load Balancer \u2014 HTTP/1.1",
   "description": "HTTP request metrics and bounded per-peer admission limiting; enable HTTP mode.",
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "editable": false,
   "tags": [
     "http",
@@ -903,6 +903,76 @@
             "showPoints": "never"
           },
           "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "HTTP scheduling \u2014 workers, ready jobs, parked clients",
+      "description": "Occupied workers and ready jobs are separate from idle keep-alive clients parked for readiness. Partial messages and upstream I/O can still occupy a worker until their deadline.",
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tcp_lb_active_connections{job=\"tcp-load-balancer\"}",
+          "legendFormat": "occupied workers",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "tcp_lb_queued_connections{job=\"tcp-load-balancer\"}",
+          "legendFormat": "ready/waiting jobs",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "http_lb_parked_connections{job=\"tcp-load-balancer\"}",
+          "legendFormat": "parked HTTP clients",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          }
         },
         "overrides": []
       },

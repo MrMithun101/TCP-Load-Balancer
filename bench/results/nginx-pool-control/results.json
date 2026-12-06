@@ -1,0 +1,53 @@
+[
+  {
+    "duration_seconds": 30.111957,
+    "responses": 2580895,
+    "rps": 85709.972288,
+    "p50_ms": 104.245,
+    "p99_ms": 333.017,
+    "bytes": 671032700,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "non_error_rps": 85709.97228775267,
+    "target": "nginx",
+    "connections_requested": 10000,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c10000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/nginx.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 224.30163942182864,
+    "rss_peak_mib": 138.3125,
+    "samples_file": "nginx-c10000-r1-samples.json",
+    "cgroup_cpu_delta": {
+      "usage_usec": 118423448,
+      "user_usec": 42787127,
+      "system_usec": 75636322,
+      "nice_usec": 0,
+      "nr_periods": 303,
+      "nr_throttled": 10,
+      "throttled_usec": 7731,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    }
+  }
+]

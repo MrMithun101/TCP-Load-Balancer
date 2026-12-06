@@ -8,6 +8,7 @@
 #include "backend_health.h"
 #include <atomic>
 #include <functional>
+#include <optional>
 
 class HttpProxy {
 public:
@@ -17,7 +18,14 @@ public:
     using Report = std::function<void(BackendLease, bool)>;
     HttpProxy(const Config& config, Metrics& metrics, const std::atomic<bool>& stopping,
               Reserve reserve, Release release, Open open, Report report);
-    SessionStatus serve(int client, TlsStream* tls = nullptr);
+    struct Connection {
+        Connection(int fd, const std::atomic<bool>& stopping, TlsStream* tls);
+        HttpIO io;
+        std::string pending, peer;
+        uint32_t peer_key = 0;
+    };
+    // A null status yields a complete keep-alive exchange back to the dispatcher.
+    std::optional<SessionStatus> step(Connection& connection);
     void invalidate_backend(size_t backend, uint64_t generation) noexcept { pool_.invalidate(backend, generation); }
 private:
     struct Progress {

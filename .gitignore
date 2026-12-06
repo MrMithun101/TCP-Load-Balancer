@@ -10,3 +10,6 @@ infra/terraform/*.tfstate*
 infra/terraform/*.tfplan
 infra/terraform/terraform.tfvars
 *.tgz
+
+bench/results/**/*.perf.data
+bench/results/ci-smoke/

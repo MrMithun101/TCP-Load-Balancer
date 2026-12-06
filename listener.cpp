@@ -4,6 +4,7 @@
 #include "scope_exit.h"
 #include "thread_pool.h"
 #include "health_probe.h"
+#include "http_dispatch.h"
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -17,6 +18,51 @@
 
 volatile std::sig_atomic_t stop_requested = 0;
 namespace { using Clock = std::chrono::steady_clock; }
+
+struct Listener::HttpSession {
+    Listener& listener;
+    Socket socket;
+    std::unique_ptr<TlsStream> tls;
+    std::unique_ptr<HttpProxy::Connection> connection;
+    Clock::time_point started = Clock::now();
+    SessionStatus status = SessionStatus::Shutdown;
+    HttpSession(Listener& owner, Socket client) : listener(owner), socket(std::move(client)) {}
+    ~HttpSession() {
+        if (listener.stopping_.load(std::memory_order_relaxed)) status = SessionStatus::Shutdown;
+        listener.metrics_.finish(listener.backends_.size(), status, Clock::now()-started);
+        listener.metrics_.completed.add();
+    }
+    HttpDispatch::Result step(bool expired) {
+        try {
+            if (listener.stopping_.load(std::memory_order_relaxed)) status = SessionStatus::Shutdown;
+            else if (expired) status = SessionStatus::IdleTimeout;
+            else {
+                if (!connection) {
+                    tls = listener.handshake(socket.get());
+                    connection = std::make_unique<HttpProxy::Connection>(socket.get(), listener.stopping_, tls.get());
+                    // A completed TLS handshake may have no HTTP bytes yet; park it instead of occupying a worker.
+                    if (tls) return {true, tls->buffered()};
+                }
+                auto ended = listener.http_->step(*connection);
+                if (!ended) {
+                    status = SessionStatus::Completed;
+                    return {true, !connection->pending.empty() || (tls && tls->buffered())};
+                }
+                status = *ended;
+            }
+        } catch (const IoError& error) {
+            status = error.status == IoStatus::Stopped ? SessionStatus::Shutdown : SessionStatus::Error;
+        } catch (const std::exception& error) {
+            status = SessionStatus::InternalError;
+            std::fprintf(stderr, "event=session_error message=%s\n", error.what());
+        } catch (...) {
+            status = SessionStatus::InternalError;
+            std::fprintf(stderr, "event=session_error message=unknown exception\n");
+        }
+        listener.close_tls(socket.get(), tls.get());
+        return {};
+    }
+};
 
 Listener::Listener(Config config, Connector connector, Connector probe)
     : config_(std::move(config)), tls_context_(config_), server_(listen_socket(config_.bind, config_.port)),
@@ -41,7 +87,6 @@ void Listener::background_failed(const char* service, const char* message) noexc
 void Listener::run() {
     std::thread health, monitoring;
     {
-        ThreadPool pool(static_cast<size_t>(config_.workers), static_cast<size_t>(config_.max_queue));
         // Every exit stops and joins services before the worker pool or Listener is destroyed.
         auto services = on_scope_exit([&] {
             stopping_.store(true, std::memory_order_relaxed);
@@ -63,29 +108,40 @@ void Listener::run() {
         std::cout << "event=listening port=" << config_.port << " strategy=" << config_.strategy
                   << " workers=" << config_.workers << " mode=" << config_.mode
                   << " tls=" << (tls_context_.get() != nullptr) << std::endl;
-        while (!stop_requested && !stopping_.load(std::memory_order_relaxed)) {
-            pollfd event{server_.get(), POLLIN, 0};
-            if (poll(&event, 1, 100) <= 0 || !(event.revents & POLLIN)) continue;
-            Socket client(accept(server_.get(), nullptr, nullptr));
-            if (!client) continue;
-            nonblocking(client.get());
-            auto owner = std::make_shared<Socket>(std::move(client));
-            metrics_.accepted.add();
-            metrics_.queued.add();
-            bool admitted = false;
-            try {
-                admitted = pool.enqueue([this, owner] {
-                    metrics_.queued.subtract();
-                    if (stopping_.load(std::memory_order_relaxed)) return;
-                    metrics_.active.add();
-                    auto activity = on_scope_exit([this] { metrics_.active.subtract(); metrics_.completed.add(); });
-                    try { serve(owner->get()); }
-                    catch (const std::exception& error) {
-                        std::fprintf(stderr, "event=session_error message=%s\n", error.what());
-                    } catch (...) { std::fprintf(stderr, "event=session_error message=unknown exception\n"); }
-                });
-            } catch (...) { metrics_.queued.subtract(); throw; }
-            if (!admitted) { metrics_.queued.subtract(); metrics_.rejected.add(); }
+        if (http_) {
+            HttpDispatch dispatch(server_.get(), config_, metrics_, stopping_, [this](Socket client) {
+                auto session = std::make_shared<HttpSession>(*this, std::move(client));
+                return [session](bool expired) { return session->step(expired); };
+            });
+            dispatch.run(stop_requested);
+        } else {
+            ThreadPool pool(static_cast<size_t>(config_.workers), static_cast<size_t>(config_.max_queue));
+            // Cancel forwarding before pool destruction joins queued and active L4 tasks.
+            auto workers = on_scope_exit([this] { stopping_.store(true, std::memory_order_relaxed); });
+            while (!stop_requested && !stopping_.load(std::memory_order_relaxed)) {
+                pollfd event{server_.get(), POLLIN, 0};
+                if (poll(&event, 1, 100) <= 0 || !(event.revents & POLLIN)) continue;
+                Socket client(accept(server_.get(), nullptr, nullptr));
+                if (!client) continue;
+                nonblocking(client.get());
+                auto owner = std::make_shared<Socket>(std::move(client));
+                metrics_.accepted.add();
+                metrics_.queued.add();
+                bool admitted = false;
+                try {
+                    admitted = pool.enqueue([this, owner] {
+                        metrics_.queued.subtract();
+                        if (stopping_.load(std::memory_order_relaxed)) return;
+                        metrics_.active.add();
+                        auto activity = on_scope_exit([this] { metrics_.active.subtract(); metrics_.completed.add(); });
+                        try { serve(owner->get()); }
+                        catch (const std::exception& error) {
+                            std::fprintf(stderr, "event=session_error message=%s\n", error.what());
+                        } catch (...) { std::fprintf(stderr, "event=session_error message=unknown exception\n"); }
+                    });
+                } catch (...) { metrics_.queued.subtract(); throw; }
+                if (!admitted) { metrics_.queued.subtract(); metrics_.rejected.add(); }
+            }
         }
     }
     if (background_failed_.load(std::memory_order_relaxed))
@@ -99,39 +155,46 @@ void Listener::release_backend(size_t index) noexcept {
     --backends_[index].active;
 }
 
+std::unique_ptr<TlsStream> Listener::handshake(int client) {
+    if (!tls_context_.get()) return {};
+    auto started = Clock::now();
+    size_t outcome = 1;
+    metrics_.tls_active.add();
+    auto observe = on_scope_exit([&] {
+        metrics_.tls_active.subtract(); metrics_.tls_handshakes[outcome].add();
+        metrics_.tls_handshake_duration.observe(Clock::now()-started);
+    });
+    try {
+        auto tls = std::make_unique<TlsStream>(tls_context_.get(), client);
+        HttpIO io(client, stopping_, tls.get());
+        io.handshake(started + std::chrono::milliseconds(config_.tls_handshake_timeout_ms));
+        outcome = 0;
+        return tls;
+    } catch (const IoError& error) {
+        outcome = error.status == IoStatus::Timeout ? 2 : error.status == IoStatus::Stopped ? 3 : 1;
+        throw;
+    }
+}
+void Listener::close_tls(int client, TlsStream* tls) noexcept {
+    if (!tls) return;
+    try {
+        HttpIO io(client, stopping_, tls);
+        io.close_tls(Clock::now() + std::chrono::milliseconds(config_.tls_shutdown_timeout_ms));
+    } catch (...) { /* Teardown is bounded and best-effort; SSL_free never performs network I/O. */ }
+}
+
 void Listener::serve(int client) {
     auto started = Clock::now();
     size_t attributed = backends_.size(); // The metrics entry "none" represents no selected backend.
     auto status = SessionStatus::InternalError;
     auto session = on_scope_exit([&] { metrics_.finish(attributed, status, Clock::now() - started); });
     std::unique_ptr<TlsStream> tls;
-    if (tls_context_.get()) {
-        auto handshake_started = Clock::now();
-        size_t outcome = 1;
-        metrics_.tls_active.add();
-        auto observe = on_scope_exit([&] {
-            metrics_.tls_active.subtract(); metrics_.tls_handshakes[outcome].add();
-            metrics_.tls_handshake_duration.observe(Clock::now()-handshake_started);
-        });
-        try {
-            tls = std::make_unique<TlsStream>(tls_context_.get(), client);
-            HttpIO io(client, stopping_, tls.get());
-            io.handshake(handshake_started + std::chrono::milliseconds(config_.tls_handshake_timeout_ms));
-            outcome = 0;
-        } catch (const IoError& error) {
-            outcome = error.status == IoStatus::Timeout ? 2 : error.status == IoStatus::Stopped ? 3 : 1;
-            status = error.status == IoStatus::Stopped ? SessionStatus::Shutdown : SessionStatus::Error;
-            return;
-        }
+    try { tls = handshake(client); }
+    catch (const IoError& error) {
+        status = error.status == IoStatus::Stopped ? SessionStatus::Shutdown : SessionStatus::Error;
+        return;
     }
-    auto close_tls = on_scope_exit([&] {
-        if (!tls) return;
-        try {
-            HttpIO io(client, stopping_, tls.get());
-            io.close_tls(Clock::now() + std::chrono::milliseconds(config_.tls_shutdown_timeout_ms));
-        } catch (...) { /* Teardown is bounded and best-effort; SSL_free never performs network I/O. */ }
-    });
-    if (http_) { status = http_->serve(client, tls.get()); return; }
+    auto close = on_scope_exit([&] { close_tls(client, tls.get()); });
     std::vector<bool> tried(backends_.size(), false);
     for (size_t attempt = 0; attempt < backends_.size() && !stopping_.load(std::memory_order_relaxed); ++attempt) {
         size_t index = backends_.size();

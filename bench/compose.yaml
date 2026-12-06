@@ -1,0 +1,20 @@
+name: tcp-lb-bench
+services:
+  benchmark:
+    image: ${BENCH_IMAGE:-tcp-lb-bench:after}
+    build:
+      context: ..
+      dockerfile: bench/Dockerfile
+    cpus: ${BENCH_CPUS:-4}
+    mem_limit: ${BENCH_MEMORY:-1536m}
+    pids_limit: 512
+    cpuset: ${BENCH_CPUSET:-0-3}
+    sysctls:
+      net.core.somaxconn: 32768
+      net.ipv4.ip_local_port_range: 10240 65535
+    ulimits:
+      nofile: {soft: 131072, hard: 131072}
+    volumes:
+      - .:/bench:ro
+      - ./results:/results
+    command: ["--output", "/results/${BENCH_LABEL:-after}"]

@@ -1,5 +1,7 @@
 # Phase 3: nonblocking TLS termination
 
+This page records Phase 3. In [Phase 6 HTTP mode](phase6-performance.md), a completed TLS session can move between workers through exclusive dispatch; concurrent SSL calls remain prohibited. L4 retains worker-owned stream lifetime.
+
 The data listener optionally terminates client TLS before the existing L4 or HTTP path. Without TLS paths, plaintext behavior remains the default. Upstream backend connections, health probes, and the admin listener keep their existing protocols. No rate limiter or Phase 4 work is included.
 
 ## Build and local certificates

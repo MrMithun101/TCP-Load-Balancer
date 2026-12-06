@@ -1,0 +1,11 @@
+{
+  "host_cpu": "Apple M1",
+  "host_logical_cpus": 8,
+  "host_memory_bytes": 8589934592,
+  "cpu_source": "sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize",
+  "os": "ProductName:\t\tmacOS\nProductVersion:\t\t26.3.1\nProductVersionExtra:\t(a)\nBuildVersion:\t\t25D771280a\n",
+  "thermal_check": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded\n",
+  "docker_vm": "8 aarch64 virtual CPUs; 4108828672 bytes RAM; Linux 6.12.76-linuxkit",
+  "benchmark": "4 pinned virtual CPUs (0-3), four-CPU quota, 1536 MiB, 512 pids, nofile 131072; candidate/origin/wrk share the cgroup",
+  "maintenance_note": "When host free space reached 165 MiB, identified obsolete TCP-LB CMake/sanitizer build caches were evicted during the 1000-client group (between 09:08 and 09:11 UTC). No benchmark image, volume, source, or evidence was removed; free space returned above 2 GiB. All measured trials are retained. This was incidental host I/O, not another build/test/load workload."
+}

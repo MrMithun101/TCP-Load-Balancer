@@ -1,0 +1,29 @@
+{
+  "baseline_image": "sha256:70f29a32c2445c5436b466117ba960ec8d5df5238b484f9f8bb8bb1f704a768d",
+  "fixed_image": "sha256:50f9509ae4ef4238f23c843f357b742eb1c7424dbdda43431564368ccb335e7b",
+  "baseline_sha256": "c381154cdf82aaa90b8825b0d227c9e412fdad4f80b41a879fa2d95422001452",
+  "command": [
+    "bash",
+    "bench/run.sh",
+    "comparison",
+    "sha256:50f9509ae4ef4238f23c843f357b742eb1c7424dbdda43431564368ccb335e7b",
+    "--targets",
+    "before",
+    "after",
+    "nginx",
+    "--baseline-binary",
+    "/baseline/proxy",
+    "--connections",
+    "100",
+    "1000",
+    "10000",
+    "--repeats",
+    "3",
+    "--duration",
+    "30",
+    "--warmup",
+    "5"
+  ],
+  "run_exit_code": 0,
+  "runtime": "Both proxy ELFs use the same fixed-image libraries; baseline binary bind is read-only."
+}

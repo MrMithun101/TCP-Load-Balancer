@@ -1,0 +1,62 @@
+[
+  {
+    "build": "origin",
+    "target": "origin",
+    "connections_requested": 100,
+    "trials": 1,
+    "non_error_rps_mean": 303180.315811027,
+    "non_error_rps_min": 303180.315811027,
+    "non_error_rps_max": 303180.315811027,
+    "p50_ms_median": 0.279,
+    "p99_ms_median": 2.504,
+    "cpu_percent_mean": 98.11204921719444,
+    "rss_peak_mib": 22.296875,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    }
+  },
+  {
+    "build": "origin",
+    "target": "origin",
+    "connections_requested": 1000,
+    "trials": 1,
+    "non_error_rps_mean": 223095.84867547965,
+    "non_error_rps_min": 223095.84867547965,
+    "non_error_rps_max": 223095.84867547965,
+    "p50_ms_median": 4.016,
+    "p99_ms_median": 27.09,
+    "cpu_percent_mean": 98.87912073962435,
+    "rss_peak_mib": 22.671875,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    }
+  },
+  {
+    "build": "origin",
+    "target": "origin",
+    "connections_requested": 10000,
+    "trials": 1,
+    "non_error_rps_mean": 202829.01208334032,
+    "non_error_rps_min": 202829.01208334032,
+    "non_error_rps_max": 202829.01208334032,
+    "p50_ms_median": 41.249,
+    "p99_ms_median": 88.532,
+    "cpu_percent_mean": 98.21821116466411,
+    "rss_peak_mib": 27.046875,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 652
+    }
+  }
+]

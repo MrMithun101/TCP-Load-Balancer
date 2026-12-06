@@ -2,7 +2,7 @@
 
 A C++17 L4 TCP proxy with optional HTTP/1.1 mode and nonblocking OpenSSL TLS termination, round-robin and least-connections routing, backend health checks, bounded concurrency, Prometheus metrics, provisioned Grafana dashboards, and reproducible failure experiments. Runs on Linux (`epoll`) and macOS (`poll`).
 
-The local implementation and Docker demo are tested. The [Phase 4 hosted CI run](https://github.com/MrMithun101/TCP-Load-Balancer/actions/runs/47622941790) passed native macOS/Linux, Linux sanitizers, containers/TLS/rate-limit monitoring, and Terraform validation. Phase 5 has local validation recorded below; its hosted CI has not run yet. Terraform and deployment workflows target a **three-instance EC2 deployment**; live AWS remains unverified. See [validation status](docs/validation.md) for phase-specific evidence.
+Current Linux/macOS builds, sanitizer checks, and Docker monitoring are validated locally. [Measured Phase 6 benchmarks](bench/RESULTS.md) include NGINX comparisons, raw evidence, and known trade-offs; [validation status](docs/validation.md) records platform limits and hosted CI history. Terraform and deployment workflows target a **three-instance EC2 deployment**; live AWS remains unverified.
 
 ## Run the demo
 
@@ -83,6 +83,28 @@ python3 tests/failover_integration.py --binary out/proxy
   --eject-backoff-ms 250 --eject-max-backoff-ms 30000 --http-health-path /healthz
 ```
 
+## Benchmarks and profiling (Phase 6)
+
+The [wrk/NGINX harness](bench/README.md) compares the proxy with NGINX over identical 64-byte HTTP/1.1 backends at 100, 1,000, and 10,000 requested connections. It records repeated RPS, p50/p99, errors, candidate CPU/RSS, connection counts, and queue evidence. [Measured before/after results](bench/RESULTS.md) include exact commands, binary/config hashes, environment limits, raw logs, and interpretation. These are local Docker workload results, not AWS or independent-client capacity measurements.
+
+Profiling exposed idle HTTP keep-alive clients monopolizing workers. HTTP now parks complete idle sessions in a bounded shared readiness dispatcher (epoll on Linux, poll on macOS), preserving exclusive TLS state and buffered pipelines across worker turns. The [Phase 6 design](docs/phase6-performance.md) explains ownership, admission, metrics, and remaining limits. L4 remains worker-per-stream; active partial HTTP messages and backend operations still use bounded worker jobs with deadlines.
+
+```bash
+python3 bench/build.py --ref e6dafa06914110517c60fbd1055a6bb34cf08243 --tag tcp-lb-bench:before
+python3 bench/build.py --tag tcp-lb-bench:after
+python3 bench/compare.py --label my-comparison --connections 100 1000 10000 --repeats 3 --duration 30 --warmup 5
+```
+
+Under the recorded four-CPU/1536 MiB local Docker budget (64-byte plaintext GET, mean of three 30-second runs):
+
+| Requested clients | Phase 5 RPS | Phase 6 RPS | NGINX RPS (24 idle cache slots) |
+| ---: | ---: | ---: | ---: |
+| 100 | 121,101 | 144,040 | 136,457 |
+| 1,000 | 112,719 | 133,045 | 95,612 |
+| 10,000 | 96,705 | 81,083 | 55,331 |
+
+The progress check improved from 32 to 10,000 served persistent clients with 32 workers. Raw completed RPS fell at 10,000 requested clients; the baseline left most clients waiting. The fully serviceable 32-client control also exposes handoff overhead. A larger-cache NGINX control reached 85,710 RPS at 10,000 clients; the results do not claim a universal win over NGINX. See the full tables for latency, CPU/RSS, errors, and interpretation.
+
 ## Build and test natively
 
 Requires a C++17 compiler, Make, Python 3.9+, and OpenSSL 1.1.1+ development files/CLI. Install `libssl-dev openssl` on Debian/Ubuntu or `openssl@3` on macOS. Make discovers usual Homebrew OpenSSL locations; override with `OPENSSL_PREFIX=/custom/prefix`. CMake accepts `-DOPENSSL_ROOT_DIR=/custom/prefix`. Tests otherwise use the C++ and Python standard libraries.
@@ -121,21 +143,23 @@ For a manual demo, start `python3 tools/backend.py --port 9091 --id backend-1` i
 
 ```mermaid
 flowchart LR
-    C[Clients] --> L[Listener: bounded task queue]
-    L --> W[Fixed worker pool]
-    W --> S[Healthy backend selection]
-    S --> P[Nonblocking TCP forwarding]
-    P --> B1[Backend 1]
-    P --> B2[Backend 2]
-    P --> B3[Backend 3: local demo]
-    H[TCP or HTTP health probes] --> S
-    M[Nonblocking admin HTTP listener] --> PR[Prometheus]
-    PR --> G[Separate Grafana L4 and HTTP dashboards]
+    C[Clients: optional TLS] --> L[Listener: bounded admission]
+    L --> S[L4 workers: one stream each]
+    L --> D[HTTP readiness dispatcher]
+    D --> W[HTTP workers: handshake or request job]
+    W -->|idle keep-alive| D
+    W --> R[HTTP routing and upstream pool]
+    S --> B[Backends]
+    R --> B
+    H[TCP or HTTP probes and passive ejection] --> S
+    H --> R
+    M[Separate admin listener] --> PR[Prometheus]
+    PR --> G[Separate L4 and HTTP dashboards]
 ```
 
-In L4 mode, each worker owns one client/backend pair and two bounded 64 KiB buffers. Both sockets remain nonblocking; writable readiness handles partial sends and backpressure. EOF triggers a write half-close on the opposite socket **after buffered data drains**. The opposite direction remains open. Every L4 client gets a fresh backend connection, which avoids carrying authentication state or unconsumed bytes into a different client's session. HTTP mode instead selects a backend per request and can reuse fully framed, validated idle HTTP connections; its buffering and pooling rules are documented in [Phase 2](docs/phase2-http.md).
+In L4 mode, each worker owns one client/backend pair and two bounded 64 KiB buffers. Both sockets remain nonblocking; writable readiness handles partial sends and backpressure. EOF triggers a write half-close on the opposite socket **after buffered data drains**. The opposite direction remains open. Every L4 client gets a fresh backend connection, which avoids carrying authentication state or unconsumed bytes into a different client's session. HTTP mode instead parks complete idle clients outside the workers, selects a backend per request, and can reuse fully framed, validated idle upstream connections; its buffering and pooling rules are documented in [Phase 2](docs/phase2-http.md).
 
-Both strategies reserve and release backend counts under the same lock. Round-robin rotates over healthy backends. Least-connections picks the fewest reserved/established sessions and rotates ties. Selection happens when a worker starts a session. Application outcomes update a configurable passive failure streak. L4 can try another healthy backend after a connect failure before forwarding bytes; an established L4 byte stream is never replayed. HTTP permits at most one alternative attempt under the Phase 5 policy.
+Both strategies reserve and release backend counts under the same lock. Round-robin rotates over healthy backends. Least-connections picks the fewest reserved/established sessions and rotates ties. L4 selects when a worker starts a stream; HTTP selects per request. Application outcomes update a configurable passive failure streak. L4 can try another healthy backend after a connect failure before forwarding bytes; an established L4 byte stream is never replayed. HTTP permits at most one alternative attempt under the Phase 5 policy.
 
 Health checks run independently of forwarding: TCP connect in L4, bounded HTTP GET with a valid 2xx reply in HTTP mode. Ejection disables routing and invalidates idle HTTP sockets; exponential cooldown must expire before a successful probe can readmit a backend. Initially backends are unavailable until probed. Admin `/healthz` checks the monitoring listener; `/readyz` requires at least one available backend. The next sweep starts after the configured interval; sequential probe deadlines also contribute to detection and recovery time.
 
@@ -170,7 +194,7 @@ rate(tcp_lb_proxy_errors_total[1m]) + rate(tcp_lb_no_backend_total[1m])
 histogram_quantile(0.95, sum by (le) (rate(tcp_lb_backend_connect_seconds_bucket[5m])))
 ```
 
-In default L4 mode, payloads remain opaque and no HTTP request metrics are inferred. In HTTP mode, `http_lb_requests_total{backend,status}` and `http_lb_request_duration_seconds` report separate parsed-request observations. The separate `http_lb_backend_attempts_total`, `http_lb_backend_failures_total`, and `http_lb_retries_total` expose upstream faults and second attempts without inflating client request counts. Connection rate and TCP connect latency are separate from the HTTP throughput and end-to-end p95 reported by the benchmark client. `monitoring/alerts.yml` includes backend, scrape, and queue alerts; notification delivery requires a separately configured Alertmanager.
+In default L4 mode, payloads remain opaque and no HTTP request metrics are inferred. In HTTP mode, `http_lb_requests_total{backend,status}` and `http_lb_request_duration_seconds` report separate parsed-request observations. `http_lb_parked_connections` distinguishes parked HTTP clients from occupied workers and ready jobs. The separate `http_lb_backend_attempts_total`, `http_lb_backend_failures_total`, and `http_lb_retries_total` expose upstream faults and second attempts without inflating client request counts. Connection rate and TCP connect latency are separate from the HTTP throughput and end-to-end p95 reported by the benchmark client. `monitoring/alerts.yml` includes backend, scrape, and queue alerts; notification delivery requires a separately configured Alertmanager.
 
 ## Verification and measured results
 
@@ -178,7 +202,7 @@ The 16-test L4 socket regression suite includes injected connect/background exce
 
 Phase 4 adds deterministic limiter tests and 15 socket tests for request admission, bounded storage, concurrency, early 429/Retry-After, forwarded-header spoof resistance, and HTTPS. The second-source-IP socket case runs on Linux; macOS skips it when 127.0.0.2 is unavailable, with independent-IP and capacity unit coverage retained.
 
-Phase 5 adds four deterministic health/pool scenarios and 18 socket tests, including SIGKILL during 48 concurrent GET/HEAD requests, retry safety, backoff, route boundaries, stale results, TLS, and single-token rate accounting.
+Phase 5 adds four deterministic health/pool scenarios and 18 socket tests, including SIGKILL during 48 concurrent GET/HEAD requests, retry safety, backoff, route boundaries, stale results, TLS, and single-token rate accounting. Phase 6 adds seven readiness-dispatch tests for idle clients beyond worker count, TLS migration, pipelines, capacity release, idle expiry, descriptor reuse, and shutdown. The full suite schedules 90 socket cases; macOS skips the existing second-source-IP case when the alias is unavailable.
 
 ```bash
 docker build --target test -t tcp-lb-test .
@@ -186,7 +210,7 @@ docker build --target sanitize-test --output=type=cacheonly .
 python3 tools/experiment.py --requests 1000
 ```
 
-Raw results are in [benchmarks/local.json](benchmarks/local.json) and [benchmarks/container-fault.json](benchmarks/container-fault.json). See [benchmark methodology](docs/benchmarking.md) for limitations and how to repeat the experiments. The earlier README's ~9,600 requests/sec claim has no raw artifact in this repository and has not been revalidated; the new tests use a different workload and backend.
+Phase 6 raw results and the NGINX comparison are under [bench/](bench/README.md). Historical Python-workload results are in [benchmarks/local.json](benchmarks/local.json) and [benchmarks/container-fault.json](benchmarks/container-fault.json). See [benchmark methodology](docs/benchmarking.md) for limitations and how to repeat the experiments. The earlier README's ~9,600 requests/sec claim has no raw artifact in this repository and has not been revalidated; the new tests use a different workload and backend.
 
 ## Deploy on AWS
 
@@ -196,8 +220,8 @@ GitHub Actions builds/tests on Linux and macOS and validates Terraform. The sepa
 
 ## Scope and tradeoffs
 
-- A worker handles one session for its lifetime. Concurrent forwarding sessions are limited by `--workers`; `epoll` is used per session, not as a shared event reactor. Long-lived keep-alive clients beyond that limit can wait or time out. A shared reactor is a future scalability improvement.
-- Queue capacity bounds accepted waiting sockets; the kernel listen backlog is separate. Idle deadlines apply once forwarding begins. Both workers and queue limits are configurable.
+- L4 retains a worker per stream. HTTP parks complete idle clients in a shared readiness dispatcher, but active HTTP messages, TLS handshakes, and upstream operations still occupy workers until completion/deadline. Slow partial clients or backends can therefore exhaust workers; this is not a fully asynchronous HTTP state machine.
+- HTTP bounds total admitted clients (parked, ready, queued, and active) by `workers + max-queue`; its worker task queue is separately capped by `max-queue`. L4 retains its bounded waiting queue. Kernel listen backlog and descriptor limits are separate. Configure admission and OS descriptor limits explicitly for large connection counts.
 - Backends support IPv4 or DNS names resolved once at startup. Restart the proxy after backend addresses change. Established L4 streams cannot migrate when a backend crashes; eligible HTTP requests can use the bounded retry policy.
 - The AWS demo has one proxy and one availability zone; its deployment configuration does not enable TLS termination. It demonstrates routing and backend recovery, with no claim of proxy high availability, autoscaling, or production readiness. Without certificate flags, L4 can pass through end-to-end TLS and HTTP mode accepts cleartext HTTP/1.1. Certificate flags instead enable client TLS termination in either mode.
 - Demo HTTP backends use Python's standard library and are intended for reproducible experiments. Use a production backend and a separate load generator to measure capacity.
@@ -214,6 +238,7 @@ GitHub Actions builds/tests on Linux and macOS and validates Terraform. The sepa
 | `scope_exit.h` | Exception-safe reservation and session cleanup |
 | `http_parser.cpp/h` | Incremental HTTP framing, strict limits, and validation |
 | `http_proxy.cpp/h`, `http_io.cpp/h` | HTTP request lifecycle, routing, serialization, deadlines, epoll/poll I/O |
+| `http_dispatch.cpp/h` | Bounded HTTP session readiness, exclusive worker handoff, idle expiry, and shutdown |
 | `http_pool.cpp/h`, `http_log.cpp/h` | Exclusive HTTP socket reuse and bounded asynchronous request logs |
 | `rate_limiter.cpp/h` | Shared per-peer token buckets, safe lazy eviction, and bounded shard capacities |
 | `proxy.cpp/h` | Nonblocking bidirectional forwarding and half-closes |
@@ -221,6 +246,8 @@ GitHub Actions builds/tests on Linux and macOS and validates Terraform. The sepa
 | `network.cpp/h` | RAII sockets, startup DNS, bounded connects |
 | `thread_pool.cpp/h` | Fixed workers and bounded queue |
 | `tests/integration.py` | Automated socket and fault tests |
+| `bench/` | Reproducible wrk/NGINX comparisons, profiling, per-client progress checks, and raw evidence |
+| `tests/dispatch_integration.py` | HTTP readiness handoff, idle/TLS fairness, bounded storage, and lifecycle tests |
 | `tests/backend_health_tests.cpp`, `tests/failover_integration.py` | Deterministic health/pool checks and real HTTP/TLS failover faults |
 | `tests/tls_integration.py`, `tests/tls_fixture.cpp` | Verified TLS clients, deadlines, half-closes, forced readiness retries |
 | `tools/` | Demo backends, benchmarks, fault experiments, release/deployment tools |

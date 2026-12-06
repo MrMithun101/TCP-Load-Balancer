@@ -1,0 +1,62 @@
+[
+  {
+    "connections_requested": 100,
+    "connected": 100,
+    "initial_200": 32,
+    "initial_errors": {
+      "TimeoutError": 68
+    },
+    "late_status": "timeout",
+    "late_seconds": 2.007732792999377,
+    "metrics_while_clients_held": {
+      "tcp_lb_active_connections": 32.0,
+      "tcp_lb_queued_connections": 68.0,
+      "tcp_lb_rejected_connections_total": 0.0,
+      "http_lb_active_requests": 0.0,
+      "http_lb_started_requests_total": 32.0,
+      "http_lb_aborted_requests_total": 0.0,
+      "tcp_lb_background_errors_total": 0.0,
+      "tcp_lb_connections_total": 100.0
+    }
+  },
+  {
+    "connections_requested": 1000,
+    "connected": 1000,
+    "initial_200": 32,
+    "initial_errors": {
+      "TimeoutError": 968
+    },
+    "late_status": "timeout",
+    "late_seconds": 2.008327042000019,
+    "metrics_while_clients_held": {
+      "tcp_lb_active_connections": 32.0,
+      "tcp_lb_queued_connections": 968.0,
+      "tcp_lb_rejected_connections_total": 0.0,
+      "http_lb_active_requests": 0.0,
+      "http_lb_started_requests_total": 32.0,
+      "http_lb_aborted_requests_total": 0.0,
+      "tcp_lb_background_errors_total": 0.0,
+      "tcp_lb_connections_total": 1000.0
+    }
+  },
+  {
+    "connections_requested": 10000,
+    "connected": 10000,
+    "initial_200": 32,
+    "initial_errors": {
+      "TimeoutError": 9968
+    },
+    "late_status": "timeout",
+    "late_seconds": 2.0278267499998037,
+    "metrics_while_clients_held": {
+      "tcp_lb_active_connections": 32.0,
+      "tcp_lb_queued_connections": 9968.0,
+      "tcp_lb_rejected_connections_total": 0.0,
+      "http_lb_active_requests": 0.0,
+      "http_lb_started_requests_total": 32.0,
+      "http_lb_aborted_requests_total": 0.0,
+      "tcp_lb_background_errors_total": 0.0,
+      "tcp_lb_connections_total": 10000.0
+    }
+  }
+]

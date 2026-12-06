@@ -1,0 +1,11 @@
+{
+  "counts": {
+    "timed out": 102614,
+    "no live upstreams": 488491
+  },
+  "first_examples": {
+    "timed out": "2026/12/06 08:24:46 [error] 527#527: *262 upstream timed out (110: Connection timed out) while connecting to upstream, client: 127.0.0.1, server: , request: \"GET / HTTP/1.1\", upstream: \"http://127.0.0.1:9091/\", host: \"127.0.0.1:8080\"",
+    "no live upstreams": "2026/12/06 08:24:46 [error] 527#527: *268 no live upstreams while connecting to upstream, client: 127.0.0.1, server: , request: \"GET / HTTP/1.1\", upstream: \"http://application/\", host: \"127.0.0.1:8080\""
+  },
+  "full_local_archive": "out/phase6/preflight-full (ignored; includes telemetry and compressed complete error logs)"
+}

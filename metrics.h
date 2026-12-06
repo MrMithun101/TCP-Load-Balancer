@@ -73,6 +73,7 @@ public:
     std::array<Counter, 2> http_rate_limited; // Relaxed rejection counters: tokens and capacity; no per-IP labels.
     Counter http_rate_limit_buckets, http_rate_limit_evictions;
     Counter http_retries, http_retry_successes;
+    Counter http_parked; // Relaxed telemetry for HTTP clients parked outside the fixed worker pool.
     Counter tls_active;
     std::array<Counter, 4> tls_handshakes; // Relaxed telemetry slots: success, error, timeout, cancelled.
     Histogram tls_handshake_duration{true};

@@ -1,5 +1,7 @@
 # Benchmark methodology
 
+For the Phase 6 wrk/NGINX comparison, profiling, CPU/RSS, and 100/1k/10k connection matrix, use [bench/README.md](../bench/README.md) and [measured results](../bench/RESULTS.md). The Python tools and checked-in results described below are historical correctness-oriented workloads, not the Phase 6 performance baseline. HTTP now parks complete idle clients outside workers; active operations and L4 streams remain worker bounded.
+
 The benchmark client measures complete HTTP responses through a transparent TCP proxy. It uses Python's standard library; the native experiment also runs Python HTTP backends. This is an accessible correctness/reproducibility workload and can be limited by Python, the client, TCP delayed acknowledgments, scheduler contention, or the host. It is not a proxy saturation measurement.
 
 `tools/benchmark.py` uses a fixed request count, partitions it among threads, and records successful-response latency from before connection/request setup through reading the full body. It accepts status 200 with a nonempty body. It reports errors by exception class, throughput as successful requests divided by total measured wall time, nearest-rank p50/p95/p99 of successful requests, concurrency, warmup count, keep-alive setting, backend response counts, and client platform. Latencies exclude failed requests; always inspect the error rate alongside percentiles. Warmup is sequential and excluded from the measured totals. These are closed-loop clients: results do not characterize open-loop overload.

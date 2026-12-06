@@ -57,6 +57,17 @@ jobs:
           TLS_UID=$(id -u) TLS_GID=$(id -g) LB_RATE_RPS=0.001 LB_RATE_BURST=3 docker compose -f compose.yaml -f compose.tls.yaml up -d --wait --wait-timeout 180 proxy
           python3 tools/rate_limit_smoke.py --tls-ca out/certs/server.crt
           docker compose exec -T prometheus promtool check metrics < out/phase4-tls-metrics.prom
+      - name: Verify reproducible benchmark harness (short smoke, no performance gate)
+        run: |
+          python3 bench/build.py --tag tcp-lb-bench:ci
+          BENCH_CPUS=2 BENCH_CPUSET=0-1 bash bench/run.sh ci-smoke tcp-lb-bench:ci --connections 100 --repeats 1 --duration 2 --warmup 1
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows = json.loads(Path('bench/results/ci-smoke/results.json').read_text())
+          assert {row['target'] for row in rows} == {'proxy', 'nginx'}
+          assert all(row['responses'] > 0 and row['errors']['status'] == 0 for row in rows)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -73,6 +84,7 @@ jobs:
             out/phase4-http-metrics.prom
             out/phase4-tls-monitoring.json
             out/phase4-tls-metrics.prom
+            bench/results/ci-smoke/
       - run: docker compose down
         if: always()
   terraform:

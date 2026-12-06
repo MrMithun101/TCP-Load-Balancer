@@ -5,7 +5,7 @@ comma := ,
 CPPFLAGS += $(if $(OPENSSL_PREFIX),-I$(OPENSSL_PREFIX)/include)
 LDFLAGS += $(if $(OPENSSL_PREFIX),-L$(OPENSSL_PREFIX)/lib -Wl$(comma)-rpath$(comma)$(OPENSSL_PREFIX)/lib)
 LDLIBS += -lssl -lcrypto
-CORE = listener.cpp proxy.cpp thread_pool.cpp network.cpp admin.cpp metrics.cpp http_parser.cpp http_io.cpp http_pool.cpp http_proxy.cpp http_log.cpp tls.cpp tls_proxy.cpp rate_limiter.cpp backend_health.cpp health_probe.cpp
+CORE = listener.cpp proxy.cpp thread_pool.cpp network.cpp admin.cpp metrics.cpp http_parser.cpp http_io.cpp http_pool.cpp http_proxy.cpp http_log.cpp tls.cpp tls_proxy.cpp rate_limiter.cpp backend_health.cpp health_probe.cpp http_dispatch.cpp
 SOURCES = main.cpp $(CORE)
 .PHONY: all test clean
 all: out/proxy
@@ -36,5 +36,6 @@ test: out/proxy out/exception_fixture out/http_parser_tests out/tls_fixture out/
 	python3 tests/tls_integration.py --binary ./out/proxy --tls-fixture ./out/tls_fixture
 	python3 tests/rate_limit_integration.py --binary ./out/proxy
 	python3 tests/failover_integration.py --binary ./out/proxy
+	python3 tests/dispatch_integration.py --binary ./out/proxy
 clean:
 	rm -rf out

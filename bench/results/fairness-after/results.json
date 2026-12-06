@@ -1,0 +1,59 @@
+[
+  {
+    "connections_requested": 100,
+    "connected": 100,
+    "initial_200": 100,
+    "initial_errors": {},
+    "late_status": 200,
+    "late_seconds": 0.0006285419985943008,
+    "metrics_while_clients_held": {
+      "tcp_lb_active_connections": 0.0,
+      "tcp_lb_queued_connections": 0.0,
+      "tcp_lb_rejected_connections_total": 0.0,
+      "http_lb_active_requests": 0.0,
+      "http_lb_started_requests_total": 100.0,
+      "http_lb_aborted_requests_total": 0.0,
+      "tcp_lb_background_errors_total": 0.0,
+      "http_lb_parked_connections": 100.0,
+      "tcp_lb_connections_total": 100.0
+    }
+  },
+  {
+    "connections_requested": 1000,
+    "connected": 1000,
+    "initial_200": 1000,
+    "initial_errors": {},
+    "late_status": 200,
+    "late_seconds": 0.0009589999990566866,
+    "metrics_while_clients_held": {
+      "tcp_lb_active_connections": 0.0,
+      "tcp_lb_queued_connections": 0.0,
+      "tcp_lb_rejected_connections_total": 0.0,
+      "http_lb_active_requests": 0.0,
+      "http_lb_started_requests_total": 1000.0,
+      "http_lb_aborted_requests_total": 0.0,
+      "tcp_lb_background_errors_total": 0.0,
+      "http_lb_parked_connections": 1000.0,
+      "tcp_lb_connections_total": 1000.0
+    }
+  },
+  {
+    "connections_requested": 10000,
+    "connected": 10000,
+    "initial_200": 10000,
+    "initial_errors": {},
+    "late_status": 200,
+    "late_seconds": 0.004205249999358784,
+    "metrics_while_clients_held": {
+      "tcp_lb_active_connections": 0.0,
+      "tcp_lb_queued_connections": 0.0,
+      "tcp_lb_rejected_connections_total": 0.0,
+      "http_lb_active_requests": 0.0,
+      "http_lb_started_requests_total": 10000.0,
+      "http_lb_aborted_requests_total": 0.0,
+      "tcp_lb_background_errors_total": 0.0,
+      "http_lb_parked_connections": 10000.0,
+      "tcp_lb_connections_total": 10000.0
+    }
+  }
+]

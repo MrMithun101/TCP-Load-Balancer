@@ -1,3 +1,45 @@
+# Validation status — Phase 6, December 6, 2026
+
+## Strict builds and regression tests
+
+- Native macOS arm64/Apple Clang 21/OpenSSL 3.6.2 and Linux arm64/Debian bookworm/GCC 12.2/OpenSSL 3.0.22 strict builds passed with `-Wall -Wextra -Wpedantic -Werror`.
+- `make test` passed the original L4, HTTP, TLS, rate-limit, and failover suites plus seven new HTTP dispatch cases: 90 scheduled socket cases, 89 passed on macOS and the existing unavailable-127.0.0.2 source-IP case skipped. Parser deterministic cases and 10000 seeded malformed inputs, eight limiter scenarios, four health/pool scenarios, and the TLS readiness/backpressure fixture passed.
+- New cases cover idle clients beyond worker count, empty initial sockets, completed idle TLS handshakes, buffered multi-record pipelines, bounded admission/release, idle expiry, descriptor reuse, and shutdown with parked/partial TLS clients. The existing 48-request SIGKILL failover case still passed.
+- Final source hashes are recorded in `out/phase6/checked-source-sha256.json`; benchmark source provenance is also published in `bench/results/source-manifest.json`.
+
+## ASan and UBSan
+
+- Complete native suites passed under ASan/UBSan (`detect_leaks=0`, because macOS lacks LeakSanitizer).
+- Linux release and ASan/UBSan/LeakSanitizer (`detect_leaks=1`) each passed all nine CTest groups. Command: `BUILDX_GIT_INFO=false docker build --target sanitize-test --output=type=cacheonly .`.
+- No sanitizer findings were reported. Logs: `out/phase6/native-release.log`, `out/phase6/native-sanitize.log`, and `out/phase6/linux-checks.log`.
+- An initial Linux sanitizer dispatch test raced slot destruction: the parked gauge dropped before the closing job released admission ownership. The test now waits for completed-connection accounting; final native and Linux checks passed. Production ownership policy was unchanged by this harness correction.
+
+## Benchmarks, profiling, and controls
+
+- Recorded all 27 primary trials: Phase 5 baseline, fixed Phase 6 proxy, and four-worker NGINX; 100/1000/10000 requested connections; three 30-second trials per cell after five-second warmup. All candidates share one runtime container, loopback origins, four pinned virtual CPUs, four-CPU quota, 1536 MiB, and a 24-socket total idle-upstream cache budget. Order rotates across repetitions.
+- Mean completed non-error RPS: 121101 → 144040 at 100 clients (+18.9%); 112719 → 133045 at 1000 (+18.0%); 96705 → 81083 at 10000 (-16.2%). These completed-response rates do not imply all baseline clients receive service. All latency, CPU/RSS, variability, and error counts are published, including rare wrk timeout events.
+- A separate held-idle probe established all 10000 TCP connections. The baseline answered 32, with 9968 queued and zero active HTTP requests despite all workers occupied. The fix answered all 10000, parked them with zero occupied workers, and answered a new control request in 4.205 ms. This is a finite progress check, not an additional RPS or universal availability claim.
+- A single fully serviceable 32-client control measured 101662 → 83239 RPS, exposing handoff overhead. A separate larger-cache NGINX control measured 85710 RPS at 10000 clients, versus 55331 mean in the equal-small-cache primary reference; its cache budget differs. Direct-origin controls and separate 99 Hz software CPU-clock perf recordings are retained. Kernel symbols were restricted; CPU samples are not presented as time asleep.
+- No build, correctness test, perf capture, or other load test overlapped the primary matrix. Necessary eviction of identified obsolete project caches occurred during the 1000-client group after host disk space became low; all measured repetitions are retained, and host metadata discloses this incidental I/O. Partial/pilot setup runs are excluded for recorded configuration reasons, not fastest-run selection.
+- [Measured results and exact commands](../bench/RESULTS.md), [reproduction guide](../bench/README.md), and raw `bench/results/` evidence provide full context. These are co-located local Docker workload results on an 8-core/8-GiB Apple M1, not AWS, dedicated-client, or production-capacity results.
+
+## Docker, monitoring, and CI smoke
+
+- Rebuilt the local demo and verified L4 backend stop/restart routing to survivors, recovery to all three backends, and successful Prometheus ingestion. All 18 L4 Grafana queries passed.
+- Plaintext HTTP and certificate-verified TLS demos passed forwarding-header/ID, persistent POST-body, and monitoring checks. All 23 HTTP dashboard queries passed, including the new worker/ready/parked panel. TLS handshake observations remain separate from TCP and HTTP request metrics.
+- Fresh limited HTTP and TLS demos each admitted three requests then rejected two early requests with 429/Retry-After, including HEAD, without additional application upstream bytes. One stored bucket and all 23 HTTP dashboard queries were verified. The original phase reports were preserved.
+- `promtool` accepted L4, HTTP, TLS, and both limited expositions, the scrape config, and all four alerts. Evidence is in `out/phase6/{l4,http,tls,rate-http,rate-tls}-*` and demo logs.
+- The exact new CI benchmark smoke passed locally: two pinned CPUs, 100 requested clients, two-second measurement after one-second warmup, both candidates returning nonzero completed responses with no HTTP status errors. Its numbers are excluded from performance tables. The workflow includes this smoke and uploads its artifacts; full benchmarks are not run automatically on every push.
+- Restored the interactive HTTPS demo to 5 requests/second, burst 10, 4096 maximum IP buckets, and a 60000 ms idle floor. Monitoring keeps its existing localhost plaintext ports.
+
+## Supporting checks and scope
+
+- Python, Bash, YAML, dashboard JSON/layout, current documentation links, release reproducibility/contents, checked-source hashes, and diff whitespace were verified. Logs, checks summary, and review diff are retained in ignored `out/phase6/`.
+- The Phase 5 hosted run finished with its macOS active-recovery test failing and Ubuntu cancelled by matrix fail-fast; containers and Terraform passed. That historical test assumed recovery within five seconds despite configurable exponential cooldown. It now explicitly caps its test cooldown to one second; dedicated tests retain full backoff coverage. Production backoff defaults are unchanged.
+- Phase 6 remains local and uncommitted/unpushed at this checkpoint; its hosted CI has not run. No live AWS deployment or Phase 7 Kubernetes work was performed. Phase 6 is complete; work stopped before Phase 7.
+
+---
+
 # Validation status — Phase 5, December 6, 2026
 
 ## Strict builds and regression tests

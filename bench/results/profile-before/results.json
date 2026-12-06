@@ -1,0 +1,59 @@
+[
+  {
+    "duration_seconds": 10.082904,
+    "responses": 963591,
+    "rps": 95566.812894,
+    "p50_ms": 0.24,
+    "p99_ms": 1.045,
+    "bytes": 243102998,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "non_error_rps": 95566.81289438043,
+    "target": "proxy",
+    "connections_requested": 1000,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c1000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d10s",
+      "http://127.0.0.1:8080/"
+    ],
+    "server_command": [
+      "/usr/local/bin/proxy",
+      "--mode",
+      "http",
+      "--workers",
+      "32",
+      "--max-queue",
+      "20000",
+      "--connect-timeout-ms",
+      "5000",
+      "--backends",
+      "127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093"
+    ],
+    "cpu_percent_one_core": 249.64315039629267,
+    "rss_peak_mib": 6.2265625,
+    "samples_file": "proxy-c1000-r1-samples.json",
+    "cgroup_cpu_delta": {
+      "usage_usec": 37189467,
+      "user_usec": 12901523,
+      "system_usec": 24287944,
+      "nice_usec": 0,
+      "nr_periods": 102,
+      "nr_throttled": 1,
+      "throttled_usec": 316,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    }
+  }
+]

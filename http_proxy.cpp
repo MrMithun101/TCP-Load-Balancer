@@ -253,11 +253,15 @@ HttpProxy::Reply HttpProxy::forward(const HttpMessage& request, const std::strin
     throw HttpError(unavailable, "no reachable eligible HTTP backend");
 }
 
-SessionStatus HttpProxy::serve(int fd, TlsStream* tls) {
-    HttpIO client(fd, stopping_, tls);
-    uint32_t peer_key = 0;
-    std::string pending, peer = peer_ip(fd, peer_key);
-    while (!stopping_.load(std::memory_order_relaxed)) {
+HttpProxy::Connection::Connection(int fd, const std::atomic<bool>& stopping, TlsStream* tls)
+    : io(fd, stopping, tls) { peer = peer_ip(fd, peer_key); }
+
+std::optional<SessionStatus> HttpProxy::step(Connection& connection) {
+    auto& client = connection.io;
+    auto& pending = connection.pending;
+    const auto& peer = connection.peer;
+    uint32_t peer_key = connection.peer_key;
+    if (!stopping_.load(std::memory_order_relaxed)) {
         Progress progress{false, false, false, config_.backends.size(), 0, HttpClock::now(), {}};
         auto record = on_scope_exit([&] {
             if (!progress.seen) return;
@@ -284,6 +288,7 @@ SessionStatus HttpProxy::serve(int fd, TlsStream* tls) {
                          deadline, metrics_.traffic.downstream);
             progress.delivered = true;
             if (!request.keep_alive) return SessionStatus::Completed;
+            return std::nullopt;
         } catch (const HttpError& error) {
             progress.status = error.status;
             try {

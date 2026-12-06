@@ -1,0 +1,155 @@
+[
+  {
+    "duration_seconds": 30.060065,
+    "responses": 9113620,
+    "rps": 303180.315811,
+    "p50_ms": 0.279,
+    "p99_ms": 2.504,
+    "bytes": 1932087440,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "non_error_rps": 303180.315811027,
+    "target": "origin",
+    "connections_requested": 100,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c100",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:9091/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/backend.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 98.11204921719444,
+    "rss_peak_mib": 22.296875,
+    "samples_file": "origin-c100-r1-samples.json",
+    "cgroup_cpu_delta": {
+      "usage_usec": 71769520,
+      "user_usec": 22337241,
+      "system_usec": 49432280,
+      "nice_usec": 0,
+      "nr_periods": 302,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    }
+  },
+  {
+    "duration_seconds": 30.083796,
+    "responses": 6711570,
+    "rps": 223095.848675,
+    "p50_ms": 4.016,
+    "p99_ms": 27.09,
+    "bytes": 1422852840,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "non_error_rps": 223095.84867547965,
+    "target": "origin",
+    "connections_requested": 1000,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c1000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:9091/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/backend.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 98.87912073962435,
+    "rss_peak_mib": 22.671875,
+    "samples_file": "origin-c1000-r1-samples.json",
+    "cgroup_cpu_delta": {
+      "usage_usec": 65809925,
+      "user_usec": 19193662,
+      "system_usec": 46616263,
+      "nice_usec": 0,
+      "nr_periods": 303,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    }
+  },
+  {
+    "duration_seconds": 30.099624,
+    "responses": 6105077,
+    "rps": 202829.012083,
+    "p50_ms": 41.249,
+    "p99_ms": 88.532,
+    "bytes": 1294276324,
+    "errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 652
+    },
+    "non_error_rps": 202829.01208334032,
+    "target": "origin",
+    "connections_requested": 10000,
+    "repeat": 1,
+    "command": [
+      "wrk",
+      "-t4",
+      "-c10000",
+      "-T2s",
+      "--latency",
+      "-s",
+      "/bench/report.lua",
+      "-d30s",
+      "http://127.0.0.1:9091/"
+    ],
+    "server_command": [
+      "nginx",
+      "-c",
+      "/bench/backend.conf",
+      "-g",
+      "daemon off;"
+    ],
+    "cpu_percent_one_core": 98.21821116466411,
+    "rss_peak_mib": 27.046875,
+    "samples_file": "origin-c10000-r1-samples.json",
+    "cgroup_cpu_delta": {
+      "usage_usec": 63924395,
+      "user_usec": 18858146,
+      "system_usec": 45066249,
+      "nice_usec": 0,
+      "nr_periods": 304,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    }
+  }
+]

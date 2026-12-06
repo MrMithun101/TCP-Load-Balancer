@@ -226,7 +226,9 @@ class Integration(unittest.TestCase):
         self.assertIn(f'tcp_lb_backend_connect_failures_total{{backend="127.0.0.1:{dead.port}"}} 1', lb.metrics())
 
     def test_active_failure_detection_and_recovery(self):
-        lb = self.start()
+        # This recovery test includes survivor traffic during the outage; bound cooldown below its five-second wait.
+        # Dedicated health/failover tests separately verify the full configurable exponential backoff.
+        lb = self.start("--eject-max-backoff-ms", "1000")
         dead = self.backends.pop(0)
         port = dead.port
         started = time.monotonic()

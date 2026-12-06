@@ -1,0 +1,242 @@
+[
+  {
+    "build": "comparison",
+    "target": "before",
+    "connections_requested": 100,
+    "trials": 3,
+    "non_error_rps_mean": 121101.32834061347,
+    "non_error_rps_min": 118878.04962811568,
+    "non_error_rps_max": 124141.62559321838,
+    "p50_ms_median": 0.214,
+    "p99_ms_median": 0.834,
+    "cpu_percent_mean": 255.83565128420295,
+    "rss_peak_mib": 6.1640625,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "tcp_lb_active_connections": {
+      "mean": 31.73109243697479,
+      "max": 32.0
+    },
+    "tcp_lb_queued_connections": {
+      "mean": 67.42857142857143,
+      "max": 68.0
+    }
+  },
+  {
+    "build": "comparison",
+    "target": "after",
+    "connections_requested": 100,
+    "trials": 3,
+    "non_error_rps_mean": 144039.60540228602,
+    "non_error_rps_min": 139798.23960690177,
+    "non_error_rps_max": 148959.85864487587,
+    "p50_ms_median": 0.613,
+    "p99_ms_median": 2.965,
+    "cpu_percent_mean": 264.6159758916949,
+    "rss_peak_mib": 6.30078125,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 31
+    },
+    "tcp_lb_active_connections": {
+      "mean": 24.589887640449437,
+      "max": 32.0
+    },
+    "tcp_lb_queued_connections": {
+      "mean": 34.5252808988764,
+      "max": 86.0
+    },
+    "http_lb_parked_connections": {
+      "mean": 23.084269662921347,
+      "max": 85.0
+    }
+  },
+  {
+    "build": "comparison",
+    "target": "nginx",
+    "connections_requested": 100,
+    "trials": 3,
+    "non_error_rps_mean": 136457.11193277687,
+    "non_error_rps_min": 131703.33687190787,
+    "non_error_rps_max": 139443.899658122,
+    "p50_ms_median": 0.624,
+    "p99_ms_median": 4.335,
+    "cpu_percent_mean": 199.16943649724735,
+    "rss_peak_mib": 37.77734375,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 31
+    }
+  },
+  {
+    "build": "comparison",
+    "target": "before",
+    "connections_requested": 1000,
+    "trials": 3,
+    "non_error_rps_mean": 112718.70703924638,
+    "non_error_rps_min": 105762.46091455828,
+    "non_error_rps_max": 117992.21400660649,
+    "p50_ms_median": 0.217,
+    "p99_ms_median": 0.768,
+    "cpu_percent_mean": 246.98332258188094,
+    "rss_peak_mib": 6.2890625,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "tcp_lb_active_connections": {
+      "mean": 31.73389355742297,
+      "max": 32.0
+    },
+    "tcp_lb_queued_connections": {
+      "mean": 959.8655462184873,
+      "max": 968.0
+    }
+  },
+  {
+    "build": "comparison",
+    "target": "after",
+    "connections_requested": 1000,
+    "trials": 3,
+    "non_error_rps_mean": 133045.44993120572,
+    "non_error_rps_min": 122901.07478976705,
+    "non_error_rps_max": 138408.8236578391,
+    "p50_ms_median": 6.638,
+    "p99_ms_median": 26.863,
+    "cpu_percent_mean": 265.0431456175279,
+    "rss_peak_mib": 6.67578125,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "tcp_lb_active_connections": {
+      "mean": 30.943342776203966,
+      "max": 32.0
+    },
+    "tcp_lb_queued_connections": {
+      "mean": 778.9065155807366,
+      "max": 968.0
+    },
+    "http_lb_parked_connections": {
+      "mean": 145.73937677053826,
+      "max": 984.0
+    }
+  },
+  {
+    "build": "comparison",
+    "target": "nginx",
+    "connections_requested": 1000,
+    "trials": 3,
+    "non_error_rps_mean": 95612.36638427376,
+    "non_error_rps_min": 83992.12327372143,
+    "non_error_rps_max": 102801.78745020834,
+    "p50_ms_median": 11.038,
+    "p99_ms_median": 52.07,
+    "cpu_percent_mean": 188.1521631644103,
+    "rss_peak_mib": 47.17578125,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 39
+    }
+  },
+  {
+    "build": "comparison",
+    "target": "before",
+    "connections_requested": 10000,
+    "trials": 3,
+    "non_error_rps_mean": 96704.72470636886,
+    "non_error_rps_min": 84538.8922409554,
+    "non_error_rps_max": 113972.29765051392,
+    "p50_ms_median": 0.243,
+    "p99_ms_median": 1.151,
+    "cpu_percent_mean": 243.25432352543623,
+    "rss_peak_mib": 7.53515625,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "tcp_lb_active_connections": {
+      "mean": 32.0,
+      "max": 32.0
+    },
+    "tcp_lb_queued_connections": {
+      "mean": 9915.969273743016,
+      "max": 11226.0
+    }
+  },
+  {
+    "build": "comparison",
+    "target": "after",
+    "connections_requested": 10000,
+    "trials": 3,
+    "non_error_rps_mean": 81083.04104260652,
+    "non_error_rps_min": 71338.00055973201,
+    "non_error_rps_max": 85965.21941916317,
+    "p50_ms_median": 106.115,
+    "p99_ms_median": 288.164,
+    "cpu_percent_mean": 247.3748310378254,
+    "rss_peak_mib": 10.92578125,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    },
+    "tcp_lb_active_connections": {
+      "mean": 31.333333333333332,
+      "max": 32.0
+    },
+    "tcp_lb_queued_connections": {
+      "mean": 8789.173913043478,
+      "max": 9968.0
+    },
+    "http_lb_parked_connections": {
+      "mean": 781.9768115942029,
+      "max": 7378.0
+    }
+  },
+  {
+    "build": "comparison",
+    "target": "nginx",
+    "connections_requested": 10000,
+    "trials": 3,
+    "non_error_rps_mean": 55331.49576327117,
+    "non_error_rps_min": 52548.813908606695,
+    "non_error_rps_max": 59101.19505297764,
+    "p50_ms_median": 186.497,
+    "p99_ms_median": 803.706,
+    "cpu_percent_mean": 220.6711019313774,
+    "rss_peak_mib": 134.9296875,
+    "errors_sum": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "status": 0,
+      "timeout": 0
+    }
+  }
+]

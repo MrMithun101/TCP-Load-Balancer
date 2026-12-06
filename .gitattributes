@@ -1,0 +1,3 @@
+# Keep raw benchmark tool reports verbatim, including column-padding whitespace.
+bench/results/**/*.log -whitespace
+bench/results/**/*-perf.txt -whitespace
