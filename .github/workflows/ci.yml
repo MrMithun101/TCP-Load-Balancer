@@ -96,3 +96,39 @@ jobs:
       - run: terraform -chdir=infra/terraform fmt -check -recursive
       - run: terraform -chdir=infra/terraform init -backend=false
       - run: terraform -chdir=infra/terraform validate
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install checksum-verified kind and kubectl
+        run: |
+          mkdir -p out/tools
+          curl -fsSL https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 -o out/tools/kind
+          curl -fsSL https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64.sha256sum -o out/tools/kind.sha256sum
+          echo "$(cut -d ' ' -f 1 out/tools/kind.sha256sum)  out/tools/kind" | sha256sum --check
+          curl -fsSL https://dl.k8s.io/release/v1.35.8/bin/linux/amd64/kubectl -o out/tools/kubectl
+          curl -fsSL https://dl.k8s.io/release/v1.35.8/bin/linux/amd64/kubectl.sha256 -o out/tools/kubectl.sha256
+          echo "$(cat out/tools/kubectl.sha256)  out/tools/kubectl" | sha256sum --check
+          chmod +x out/tools/kind out/tools/kubectl
+          echo "$PWD/out/tools" >> "$GITHUB_PATH"
+      - name: Verify Kubernetes probes, failover, TLS and scraping
+        run: python3 k8s/kind-test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kubernetes-results
+          # Never upload the kubeconfig or generated certificate/private key.
+          path: |
+            out/kind-test/results.json
+            out/kind-test/prometheus-targets.json
+            out/kind-test/liveness-events.json
+            out/kind-test/pods.json
+            out/kind-test/deployments.json
+            out/kind-test/services.json
+            out/kind-test/endpointslices.json
+            out/kind-test/events.json
+            out/kind-test/*.log
+      - name: Remove only the test cluster after an interrupted run
+        if: always()
+        run: kind delete cluster --name tcp-lb-phase7 --kubeconfig out/kind-test/kubeconfig

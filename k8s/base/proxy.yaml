@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tcp-lb
+  labels: &labels
+    app.kubernetes.io/name: tcp-load-balancer
+    app.kubernetes.io/component: proxy
+    app.kubernetes.io/part-of: tcp-lb-demo
+spec:
+  replicas: 2
+  revisionHistoryLimit: 2
+  minReadySeconds: 2
+  progressDeadlineSeconds: 180
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tcp-load-balancer
+  template:
+    metadata:
+      labels: *labels
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: /metrics
+        prometheus.io/scheme: http
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: tcp-load-balancer
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: proxy
+          image: tcp-lb-proxy:phase7
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef: {name: tcp-lb-config}
+          args:
+            - --bind
+            - 0.0.0.0
+            - --metrics-bind
+            - 0.0.0.0
+            - --mode
+            - $(LB_MODE)
+            - --strategy
+            - $(LB_STRATEGY)
+            - --workers
+            - $(LB_WORKERS)
+            - --max-queue
+            - $(LB_MAX_QUEUE)
+            - --backends
+            - $(BACKENDS)
+            - --health-interval-ms
+            - $(HEALTH_INTERVAL_MS)
+            - --health-timeout-ms
+            - $(HEALTH_TIMEOUT_MS)
+            - --http-health-path
+            - /healthz
+            - --passive-failure-threshold
+            - $(PASSIVE_FAILURE_THRESHOLD)
+            - --eject-backoff-ms
+            - $(EJECT_BACKOFF_MS)
+            - --eject-max-backoff-ms
+            - $(EJECT_MAX_BACKOFF_MS)
+            - --http-rate-limit-rps
+            - $(HTTP_RATE_RPS)
+            - --http-rate-limit-burst
+            - $(HTTP_RATE_BURST)
+            - --http-rate-limit-max-ips
+            - $(HTTP_RATE_MAX_IPS)
+            - --http-rate-limit-idle-ms
+            - $(HTTP_RATE_IDLE_MS)
+            - --tls-cert
+            - $(TLS_CERT)
+            - --tls-key
+            - $(TLS_KEY)
+          ports:
+            - {name: traffic, containerPort: 8080}
+            - {name: admin, containerPort: 9090}
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 1
+            timeoutSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: admin}
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              exec: {command: [/bin/sh, -c, "sleep 3"]}

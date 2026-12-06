@@ -204,7 +204,17 @@ class Integration(unittest.TestCase):
             for _ in range(3):
                 sock = socket.create_connection(("127.0.0.1", lb.port), timeout=2)
                 held.append(sock)
-                sock.sendall(b"GET / HTTP/1.1\r\n")
+                # Finish a keep-alive exchange before testing release. Closing an
+                # incomplete request permits a half-close response/drain, so it is
+                # not a deterministic completed-session barrier on slow runners.
+                sock.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                response = http.client.HTTPResponse(sock)
+                try:
+                    response.begin()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.read().decode().strip(), f"backend-{len(held)-1}")
+                finally:
+                    response.close()
                 eventually(lambda: lb.value("tcp_lb_active_connections") == len(held))
             eventually(lambda: lb.metrics().count("tcp_lb_backend_active_connections{") == 3)
             held[0].close()

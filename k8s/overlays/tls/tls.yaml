@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tcp-lb
+spec:
+  template:
+    spec:
+      containers:
+        - name: proxy
+          volumeMounts:
+            - {name: tls, mountPath: /run/tls, readOnly: true}
+      volumes:
+        - name: tls
+          secret:
+            secretName: tcp-lb-tls
+            defaultMode: 288 # 0440; fsGroup 10001 makes the key readable by the non-root proxy.

@@ -1,3 +1,36 @@
+# Validation status — Phase 7, December 6, 2026
+
+## Kubernetes manifests and live acceptance
+
+- Added Kustomize base manifests with two proxy replicas, three independently managed backend Deployments and stable ClusterIP Services, generated configuration, restricted non-root Pods, requests/limits, admin-port startup/liveness/readiness probes, and Prometheus scrape annotations. Optional monitoring includes per-Pod discovery, namespace-only Pod RBAC, bounded disposable storage, and no Secret permissions.
+- Added HTTP routes, L4, HTTP TLS, L4 TLS, and plain/TLS HTTP rate-limit overlays. Certificate keys are generated locally and mounted read-only through a separately created Secret; no key or kubeconfig is committed.
+- All eight Kustomize configurations rendered and passed server-side dry-run against kind v0.33.0 / Kubernetes v1.35.8 on Linux arm64 in Docker Desktop. The node image is pinned by digest; kubectl v1.34.1 is within supported client/server version skew.
+- The first live acceptance run passed all 13 checks: in-cluster Service routing, forwarding headers and IDs, keep-alive POSTs, idle clients beyond workers, two distinct Prometheus targets with real request ingestion, RBAC denial for Secrets, backend Pod replacement without Service-IP change, survivor routing, complete backend outage and recovery, actual kubelet restart after injected liveness failure, Host/path routing, L4 metric separation, verified TLS 1.2/1.3 in both modes, and early per-replica 429/Retry-After including Expect and HEAD in HTTP/TLS.
+- During the total backend outage, the traffic Service had zero ready endpoints while both proxies stayed alive without restart for more than a full liveness failure window. Prometheus continued scraping both unready proxies successfully. Saved evidence: `out/phase7/acceptance/{results.json,prometheus-targets.json,liveness-events.json}` and resource/log snapshots.
+
+- The final clean workflow also passed all 13 checks end to end, including cluster creation, Docker builds, architecture-specific image imports, server validation, live feature checks, and automatic deletion with the dedicated kubeconfig. Final results and snapshots: `out/phase7/final-kind3/`; log: `out/phase7/final-kind3.log`.
+
+## Native regression checks
+
+- `make test` passed all 90 scheduled socket cases: 89 passed and the existing unavailable-127.0.0.2 source-IP case skipped on macOS. Parser deterministic/10000 seeded malformed-input cases, eight limiter scenarios, four health/pool scenarios, and the TLS readiness/backpressure fixture passed.
+- Native ASan/UBSan passed the same complete suites using the previously built sanitizer binaries whose C++ source hashes are unchanged. LeakSanitizer is unavailable on macOS (`detect_leaks=0`). The updated regression Python harness was used. Logs: `out/phase7/native-release-final.log` and `out/phase7/native-sanitize.log`.
+- The prior Phase 6 hosted CI run passed containers and Terraform; macOS failed the held least-connections release test, and Ubuntu was cancelled by matrix fail-fast. That test closed an incomplete HTTP request while expecting immediate full-session release. It now completes and validates keep-alive exchanges before closing one held connection, preserving the routing/release assertions. Dedicated half-close/backpressure tests remain. No production C++ behavior changed.
+
+## Linux strict builds and sanitizers
+
+- Fresh GCC 12.2 / OpenSSL 3.0.22 release and ASan/UBSan builds use `-Wall -Wextra -Wpedantic -Werror`. Linux LeakSanitizer is enabled with `detect_leaks=1`. Release and sanitizer runs each passed all nine CTest groups with no sanitizer findings. The complete runs are retained in `out/phase7/linux-checks-final.log`.
+
+## Reproduction, security, and scope
+
+- The stdlib-only acceptance runner builds existing Docker targets, exports native-platform image archives, uses an isolated kubeconfig and explicit context, refuses an existing cluster by default, preserves safe diagnostics, and removes only its own cluster. A dedicated CI job installs checksum-verified kind/kubectl, runs this runner, and uploads an allowlist excluding keys and kubeconfigs. Hosted Phase 7 CI had not run at this local validation checkpoint.
+- Syntax checks cover Python/YAML, all Kustomize renderings, and diff whitespace. Checked-source hashes and the review patch are retained under ignored `out/phase7/`.
+- Restored the existing Compose HTTPS demo at 5 requests/second with burst 10; verified certificate-trusted forwarding, `/healthz`, `/readyz`, Grafana health, and successful Prometheus ingestion. All demo services are running; configured container health checks passed. The temporary kind cluster was deleted. Evidence: `out/phase7/demo-restored.json`.
+- Phase 7 is complete. Work stopped before Phase 8.
+- Local setup initially encountered Docker's multi-platform archive import issue, iCloud-offloaded files, host disk/memory pressure, and a credential-helper stall after restart. Native-platform archives, a byte-identical verified header restore, scoped obsolete project-cache cleanup, and an isolated credential-free public-image configuration addressed these environment issues. No unrelated images, volumes, or source data were removed.
+- Quotas remain per process/peer IP; Service DNS resolution is startup-only; Secret changes require proxy restart; preStop provides endpoint propagation time but not full connection draining. Single-node kind does not validate production HA, EKS, original-client-IP behavior, or durable monitoring. No AWS resources or Phase 8 work were performed.
+
+---
+
 # Validation status — Phase 6, December 6, 2026
 
 ## Strict builds and regression tests

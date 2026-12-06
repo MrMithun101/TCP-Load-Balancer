@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../tls]
+configMapGenerator:
+  - name: tcp-lb-config
+    behavior: merge
+    literals: [LB_MODE=http, HTTP_RATE_RPS=0.001, HTTP_RATE_BURST=3, HTTP_RATE_MAX_IPS=64]

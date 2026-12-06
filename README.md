@@ -4,6 +4,23 @@ A C++17 L4 TCP proxy with optional HTTP/1.1 mode and nonblocking OpenSSL TLS ter
 
 Current Linux/macOS builds, sanitizer checks, and Docker monitoring are validated locally. [Measured Phase 6 benchmarks](bench/RESULTS.md) include NGINX comparisons, raw evidence, and known trade-offs; [validation status](docs/validation.md) records platform limits and hosted CI history. Terraform and deployment workflows target a **three-instance EC2 deployment**; live AWS remains unverified.
 
+## Kubernetes (Phase 7)
+
+[The Kubernetes guide](k8s/README.md) provides Kustomize manifests for two proxy
+replicas, three stable backend Services, admin-port startup/readiness/liveness
+probes, TLS Secret mounts, and per-Pod Prometheus scraping. HTTP, L4, TLS and
+rate-limit overlays share the existing runtime image. Run the isolated local
+acceptance test with Docker, kubectl and kind installed:
+
+```bash
+python3 k8s/kind-test.py --output out/kind-test
+```
+
+The runner uses a dedicated kubeconfig, injects backend/probe failures, checks
+recovery and scraping, and removes its kind cluster afterward. It creates no
+cloud resources. Quotas are per replica, and the local single-node test does not
+establish production HA or graceful connection draining.
+
 ## Run the demo
 
 Requires Docker with Compose v2 and Python 3.9+ for the experiment scripts.
