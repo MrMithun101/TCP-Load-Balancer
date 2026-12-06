@@ -1,89 +1,134 @@
 # TCP Load Balancer
 
-A C++17 reverse proxy built to study connection ownership, bounded concurrency,
-protocol correctness, and measurable failure recovery. It supports opaque L4 TCP
-forwarding and HTTP/1.1 routing, optional nonblocking OpenSSL TLS termination,
-per-peer HTTP rate limiting, active/passive backend health, and Prometheus/Grafana
-observability. Linux uses epoll for data I/O; macOS provides a poll fallback.
+**One entry point. Several backend servers. Traffic sent to a healthy destination.**
 
-The implementation and local Docker/kind experiments are working. It is a systems
-portfolio project with explicit [limitations](#limitations), not a production
-availability claim. Start with this README; [DESIGN.md](DESIGN.md) explains the
-ownership rules, decisions, failure policy, and remaining engineering work.
+A C++17 project that explores how reverse proxies route traffic, handle failures,
+and stay observable. It supports raw TCP and HTTP/1.1, with optional HTTPS.
 
-## Architecture and execution model
+[![Build and test](https://github.com/MrMithun101/TCP-Load-Balancer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrMithun101/TCP-Load-Balancer/actions/workflows/ci.yml)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
+![Linux epoll](https://img.shields.io/badge/Linux-epoll-334155?logo=linux&logoColor=white)
+![TLS OpenSSL](https://img.shields.io/badge/TLS-OpenSSL-0F766E)
 
-```text
-Clients (plaintext or optional frontend TLS)
-                    |
-              Data listener :8080
-                    |
-        +-----------+--------------------+
-        | L4 mode                        | HTTP/1.1 mode
-        v                                v
-  Bounded task queue              Readiness dispatcher
-        |                         parked / ready / running
-  Fixed worker pool               |                  ^
-  one worker per stream           v                  |
-        |                     Fixed worker pool -----+
-        |                     handshake or one exchange
-        |                         |
-        |                    route + rate admission
-        |                    exclusive upstream pool
-        +-------------------------+
-                    |
-        Routing reservations + backend health
-                    |
-              Backend servers
+[Quick start](#try-it-locally) · [How it works](#how-it-works) · [Benchmarks](#measured-results) · [Design](DESIGN.md) · [Limitations](#limits-to-know)
 
-Health thread: TCP connect (L4) / GET /healthz (HTTP), plus passive ejection
-Admin thread: :9090 /metrics, /healthz, /readyz -> Prometheus -> Grafana
-HTTP log thread: bounded best-effort request records -> stdout
+## The big picture
+
+Instead of connecting to a backend directly, clients connect to the proxy. The
+proxy picks a healthy backend and forwards the traffic; replies return through it.
+
+```mermaid
+flowchart LR
+    client["Client"] --> proxy["TCP Load Balancer"]
+    proxy --> first["Backend 1"]
+    proxy --> second["Backend 2"]
+    proxy --> third["Backend 3"]
+    classDef entry fill:#dbeafe,stroke:#2563eb,color:#172554
+    class proxy entry
 ```
 
-L4 workers own a client/backend socket pair for the stream's lifetime. Both
-sockets are nonblocking, with 64 KiB buffers in each direction. Partial writes
-apply backpressure. An EOF half-closes the opposite write direction only after
-buffered bytes drain; traffic in the other direction can continue. Established
-streams are never replayed or migrated.
+**Proxy** means a server that forwards traffic. **Backend** means a server doing
+the application work. **Load balancing** means distributing traffic among them.
 
-HTTP uses a shared readiness dispatcher to keep complete idle connections outside
-the workers. A worker handles a TLS handshake or one request/response exchange,
-then returns exclusive session ownership. Buffered pipeline or TLS bytes schedule
-another turn; otherwise the connection parks. Linux uses one-shot epoll events;
-macOS uses poll. This is a hybrid design: partial requests, handshakes, upstream
-I/O, and response writes can still occupy workers until their deadlines.
+## Two modes, one project
 
-Round-robin and least-connections choose only healthy route candidates. Selection
-and reservation share a mutex so simultaneous least-connections decisions see
-pending reservations. HTTP selects per request; L4 selects per new stream.
+| TCP mode — L4 | HTTP mode — L7 |
+| --- | --- |
+| Forwards a stream of bytes | Understands HTTP requests |
+| Picks a backend per connection | Picks a backend per request |
+| Keeps a worker for the stream | Can release a worker while idle |
+| Round-robin or least-connections | Also routes by Host and path |
+| **Default mode** | Enable with `LB_MODE=http` |
 
-## Run locally
+TLS termination can wrap either mode. HTTP request metrics and per-IP request
+limits apply only in HTTP mode.
 
-Requires Docker with Compose v2; experiment scripts also require Python 3.9+.
-Ports are bound to localhost. The default mode is L4.
+## Try it locally
+
+**You need:** Docker with Compose v2. Python 3.9+ is needed for experiment scripts.
+All demo ports are bound to localhost.
+
+**1. Start the proxy, three backends, Prometheus, and Grafana.**
 
 ```bash
 docker compose up -d --build --wait --wait-timeout 180
-curl http://127.0.0.1:8080/
-curl http://127.0.0.1:9090/readyz
-curl http://127.0.0.1:9090/metrics
-python3 tools/compose_smoke.py
 ```
 
-The fault script stops one backend, checks survivors, restarts it, verifies
-recovery and Prometheus ingestion, and writes `benchmarks/container-fault.json`.
-It attempts recovery on failure too. Demo backends use Python's standard library.
+**2. Send a few requests.** The default TCP proxy forwards these HTTP bytes
+without parsing them. Each curl invocation opens a new connection.
 
-| Local endpoint | Purpose |
+```bash
+curl http://127.0.0.1:8080/
+curl http://127.0.0.1:8080/
+curl http://127.0.0.1:8080/
+```
+
+Replies identify the selected backend, such as `backend-1`.
+
+**3. Open the dashboards.**
+
+| Open | What to look for |
 | --- | --- |
-| [localhost:8080](http://localhost:8080/) | Data traffic; becomes HTTPS with the TLS overlay |
-| [localhost:9090/healthz](http://localhost:9090/healthz) | Admin liveness; independent of backend availability |
-| [localhost:9090/readyz](http://localhost:9090/readyz) | Ready only with at least one eligible healthy backend |
-| [localhost:9095](http://localhost:9095/) | Prometheus |
-| [L4 dashboard](http://localhost:3000/d/tcp-lb-l4) / [HTTP dashboard](http://localhost:3000/d/tcp-lb-http) | Grafana, anonymous read-only local viewer |
+| [Grafana — TCP dashboard](http://localhost:3000/d/tcp-lb-l4) | Connections, traffic, and backend health |
+| [Prometheus](http://localhost:9095/) | Scraped metrics and queries |
+| [Readiness](http://localhost:9090/readyz) | Whether any healthy backend is available |
 
-Enable HTTP routing, keep-alive, request metrics, and per-IP quotas:
+To watch a failure and recovery, run `python3 tools/compose_smoke.py`. It stops one
+backend, checks survivor routing, restarts it, and checks recovery. Stop the demo
+with `docker compose down`; monitoring volumes persist unless removed with `-v`.
+Grafana's anonymous viewer and the admin port are intended for this local demo.
+
+## How it works
+
+### Choosing a backend
+
+| Strategy | Simple rule | Example with three healthy backends |
+| --- | --- | --- |
+| Round-robin | Take turns | Backend 1 → 2 → 3 → 1 |
+| Least-connections | Pick the least busy | With 2, 0, and 1 active reservations, pick Backend 2 |
+
+The proxy checks backend health independently. Failed backends leave the rotation;
+a successful probe can bring them back after a growing, capped cooldown.
+
+### Following one HTTP request
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant P as Proxy
+    participant B as Healthy backend
+    C->>P: Send HTTP request
+    Note over P: Check request and rate limit
+    P->>B: Forward to selected backend
+    B-->>P: Send response
+    P-->>C: Return response
+    Note over P: Park the connection while idle
+```
+
+A **worker** is a thread that handles data work. In HTTP mode it handles a TLS
+handshake or one request/response exchange, then hands the connection back.
+Idle clients do not need to hold a worker. Linux uses **epoll** to learn which
+connections have data ready; macOS uses a poll fallback.
+
+This is still a bounded worker design: partial requests, TLS handshakes, slow
+backends, and blocked writes can occupy workers. TCP mode keeps one worker for
+the stream's lifetime. [Thread ownership and lifecycle details →](DESIGN.md#threading-and-ownership)
+
+### What else is included?
+
+| Capability | What it does | Read more |
+| --- | --- | --- |
+| HTTP routing | Choose backends by Host and path; support keep-alive | [HTTP guide](docs/phase2-http.md) |
+| HTTPS | Terminate client TLS with nonblocking OpenSSL | [TLS guide](docs/phase3-tls.md) |
+| Rate limiting | Per-peer token buckets; return 429 and Retry-After | [Limiter design](docs/phase4-rate-limiting.md) |
+| Failure recovery | Active probes, passive ejection, and one carefully bounded HTTP retry | [Failover policy](docs/phase5-failover.md) |
+| Observability | Separate TCP, HTTP, and TLS measurements | [Metrics and logs](DESIGN.md#metrics-and-logs) |
+| Kubernetes | Health probes, TLS Secrets, and per-Pod Prometheus scraping | [kind guide](k8s/README.md) |
+
+## Choose a demo mode
+
+<details>
+<summary><strong>HTTP — inspect requests and add per-IP limits</strong></summary>
 
 ```bash
 LB_MODE=http LB_RATE_RPS=5 LB_RATE_BURST=10 \
@@ -92,13 +137,18 @@ curl -H 'X-Request-ID: demo-1' http://127.0.0.1:8080/headers
 curl --data-binary 'hello' http://127.0.0.1:8080/echo
 ```
 
-Rate limiting is disabled by default (`LB_RATE_RPS=0`). A quota is shared across
-workers in one process and keyed by the actual IPv4 socket peer. It is not shared
-across replicas. Excess HTTP requests receive 429, `Retry-After`, and a request ID;
-L4 has no HTTP request limiter.
+Open the [HTTP dashboard](http://localhost:3000/d/tcp-lb-http). Limits are disabled
+by default (`LB_RATE_RPS=0`). Quotas use the actual socket peer's IP and are shared
+across workers in one process, not across replicas. Forwarding headers cannot
+change the quota identity.
 
-The HTTPS example also requires the host OpenSSL CLI. Generate a certificate
-once in an unused directory:
+</details>
+
+<details>
+<summary><strong>HTTPS — use a local certificate</strong></summary>
+
+Requires the host OpenSSL CLI. Generate the certificate once; skip generation if
+these files already exist, or use a fresh directory and adjust the configuration.
 
 ```bash
 bash tools/generate_cert.sh out/certs
@@ -107,128 +157,71 @@ TLS_UID=$(id -u) TLS_GID=$(id -g) LB_MODE=http \
 curl --cacert out/certs/server.crt https://localhost:8080/headers
 ```
 
-The generator refuses to overwrite existing files. It creates a seven-day
-self-signed localhost certificate and mode-0600 key; it changes no trust store.
-The overlay defaults to HTTP mode; `LB_MODE=l4` enables TLS-terminated opaque
-forwarding. Admin and upstream connections remain plaintext. Certificates load
-at startup, so rotation requires a restart. [TLS configuration](docs/phase3-tls.md).
+The generator refuses overwrites and creates a seven-day localhost certificate
+with a mode-0600 key. It changes no trust store. The TLS overlay defaults to HTTP;
+`LB_MODE=l4` wraps opaque TCP instead. Upstream/admin traffic stays plaintext;
+certificate rotation requires a restart. [Full TLS setup →](docs/phase3-tls.md)
 
-Restore plaintext L4 using only the base file, or stop the demo:
+</details>
+
+<details>
+<summary><strong>Return to default TCP mode</strong></summary>
+
+Omit the TLS overlay to restore plaintext forwarding:
 
 ```bash
 LB_MODE=l4 LB_RATE_RPS=0 docker compose up -d --wait --wait-timeout 180 proxy
-docker compose down
 ```
 
-Prometheus and Grafana volumes persist across `down`. Removing them with `down -v`
-deletes monitoring history. The anonymous Grafana/admin configuration is for a
-local demo; do not expose those ports to an untrusted network.
+</details>
 
-## Native build and configuration
+## Measured results
 
-Requires a C++17 compiler, Make or CMake 3.16+, OpenSSL 1.1.1+ development files,
-and Python 3.9+ for tests. Install `libssl-dev openssl` on Debian/Ubuntu or
-`openssl@3` through Homebrew. Make discovers usual Homebrew prefixes; set
-`OPENSSL_PREFIX` for another location. CMake accepts `OPENSSL_ROOT_DIR`.
+The main improvement was **letting idle HTTP clients release workers**. In a
+separate held-idle experiment with 32 workers:
 
-```bash
-make
-make test
-```
+| Connected clients | Before: received a reply | After: received a reply |
+| ---: | ---: | ---: |
+| 10,000 | 32 | **10,000** |
 
-For manual operation, start these backends in three terminals:
+This checks finite progress, not 10,000 simultaneous upstream operations.
+Throughput has trade-offs too:
 
-```bash
-python3 tools/backend.py --port 9091 --id backend-1
-python3 tools/backend.py --port 9092 --id backend-2
-python3 tools/backend.py --port 9093 --id backend-3
-```
+| Requested connections | Before RPS | After RPS | NGINX RPS |
+| ---: | ---: | ---: | ---: |
+| 100 | 121,101 | 144,040 | 136,457 |
+| 1,000 | 112,719 | 133,045 | 95,612 |
+| 10,000 | 96,705 | 81,083 | 55,331 |
 
-Then start the proxy in a fourth terminal. Route indexes are zero-based:
+RPS means completed responses per second with status below 400. Before/after are
+the recorded Phase 5/6 implementations. At 10,000 clients the new design served
+more clients but had lower aggregate RPS. The old design's latency samples omit
+clients left waiting. These are local workload results, not a universal win over
+NGINX or a production capacity claim.
 
-```bash
-./out/proxy --mode http --strategy least-conn \
-  --workers 32 --max-queue 128 \
-  --backends 127.0.0.1:9091,127.0.0.1:9092,127.0.0.1:9093 \
-  --route 'example.test,/api/,1' --route '*,/,0,1,2'
-```
+<details>
+<summary><strong>Measurement setup, caveats, latency, and reproduction</strong></summary>
 
-In another terminal, send traffic or inspect options (`--help` exits without
-opening listeners):
+Apple M1 host: 8 logical CPUs, 8 GiB RAM. Candidate, wrk, and origins shared four
+pinned virtual CPUs, a four-CPU quota, and 1536 MiB in a Linux arm64 Docker VM.
+The workload used plaintext HTTP/1.1 GETs with 64-byte replies, TLS/rate limits off,
+three 30-second trials per cell, five-second warmup, and rotated candidate order.
+NGINX used four workers and the same 24 total cached idle upstream slots. RPS is
+the mean of the three trials.
 
-```bash
-curl -H 'Host: example.test' http://127.0.0.1:8080/api/test
-./out/proxy --help
-```
+| Requested connections | After p50 / p99 latency |
+| ---: | ---: |
+| 100 | 0.613 / 2.965 ms |
+| 1,000 | 6.638 / 26.863 ms |
+| 10,000 | 106.115 / 288.164 ms |
 
-Exact Host rules outrank wildcard rules, then the longest matching prefix wins.
-No matching configured rule returns 404. With no rules, all backends are eligible.
-See [configuration defaults and bounds](DESIGN.md#configuration-and-resource-bounds)
-and the [HTTP guide](docs/phase2-http.md) for framing, limits and timeouts.
+These are medians of per-run percentiles, not pooled percentiles. The fixed proxy
+and NGINX 100-client cells each recorded 31 wrk timeout events across three runs.
+A separate 32-client control exposed handoff overhead; a larger-cache NGINX
+control reached 85,710 RPS at 10,000 clients. The cache budget matters.
 
-## Failure policy and observability
-
-Backends start unavailable until an active probe succeeds. HTTP probes require a
-fully framed 2xx response; L4 probes only establish a TCP connection. Application
-failures can eject a backend after a configurable streak. Capped exponential
-cooldown precedes probe-based readmission; generation checks discard stale
-outcomes and invalidate idle upstream connections.
-
-HTTP permits at most one attempt on a different eligible backend after the first.
-A failed fresh connect before writing can fall back for any method. After writing
-starts, only a body-free, trailer-free GET/HEAD can retry a qualifying transport
-failure before any upstream response is delivered. Both attempts share one
-absolute backend deadline, quota charge, request ID, and logical request record.
-Complete 5xx and malformed responses are not retried. This is not an exactly-once
-application guarantee. [Full failover policy](docs/phase5-failover.md).
-
-| Metric family | What it measures |
-| --- | --- |
-| `tcp_lb_*` | Accepted connections, occupied workers, ready/queued work, forwarded bytes and backend health; transport session outcomes are not HTTP status codes |
-| `http_lb_*` | Parsed request outcomes/durations, parked clients, upstream attempts/retries and quota decisions; absent in L4 mode |
-| `tls_lb_*` | Handshake outcomes and durations; present only with frontend TLS |
-
-HTTP status counters describe a selected final response; delivery can still abort.
-Request duration starts when a worker observes request bytes, excluding idle and
-preceding dispatch-queue wait. Client-side latency includes that wait. TLS timings
-exclude queue wait; byte counters count forwarded application plaintext, not TLS
-records. Probe traffic is excluded from HTTP application request/attempt counts.
-
-Relaxed atomic counters keep telemetry off routing locks. Scrapes copy routing
-state under its mutex and format afterward. Counters/histograms are approximate
-concurrent observations, not a transactionally consistent snapshot. Host, path,
-peer IP, and request ID never become metric labels. [Metric semantics](DESIGN.md#metrics-and-logs).
-
-## Measured benchmarks and the scheduling fix
-
-The recorded Phase 6 workload uses an Apple M1 (8 logical CPUs, 8 GiB RAM) and a
-Linux arm64 Docker VM. Candidate, wrk, and NGINX origins share four pinned virtual
-CPUs, a four-CPU quota, and 1536 MiB. Requests are plaintext HTTP/1.1 GETs with
-64-byte replies; TLS and rate limiting are disabled. Each cell is the mean of
-three 30-second trials after five-second warmup, with candidate order rotated.
-NGINX has four workers and the same 24 total cached idle upstream slots.
-
-| Requested connections | Phase 5 non-error RPS | Phase 6 non-error RPS | NGINX non-error RPS | Phase 6 p50 / p99 ms |
-| ---: | ---: | ---: | ---: | ---: |
-| 100 | 121,101 | 144,040 | 136,457 | 0.613 / 2.965 |
-| 1,000 | 112,719 | 133,045 | 95,612 | 6.638 / 26.863 |
-| 10,000 | 96,705 | 81,083 | 55,331 | 106.115 / 288.164 |
-
-Latency values are medians of per-run percentiles, not pooled percentiles. Full
-[results, CPU/RSS, errors and raw evidence](bench/RESULTS.md) retain all trials.
-The fixed proxy/NGINX 100-client cells each recorded 31 wrk timeout events across
-three runs; the primary table is not a zero-failure claim.
-
-The earlier design let 32 idle keep-alive clients occupy all 32 workers. A separate
-held-idle progress test established 10,000 connections: only 32 received a reply
-before the fix, versus all 10,000 afterward. The fixed proxy then answered a new
-control request in 4.205 ms. That is a finite progress test, not 10,000 simultaneous
-upstream requests. RPS rose at 100/1,000 clients but fell at 10,000. A serviceable
-32-client control exposed handoff overhead; a larger-cache NGINX control reached
-85,710 RPS at 10,000 clients. These results do not establish a universal NGINX win
-or production capacity. Baseline latency samples omit clients left waiting.
-
-Recorded reproduction commands (choose an unused label for a new run):
+Reproduce the harness with an unused label; new runs are not the historical ELF
+or measurements. Record source/image hashes. Stop competing load first:
 
 ```bash
 python3 bench/build.py --ref e6dafa06914110517c60fbd1055a6bb34cf08243 --tag tcp-lb-bench:before
@@ -238,33 +231,37 @@ python3 bench/compare.py --label my-comparison --connections 100 1000 10000 --re
 python3 bench/summary.py bench/results/my-comparison --json bench/results/my-summary.json
 ```
 
-The current-tree build reproduces the harness, not an immutable historical ELF;
-record its source/image hashes and do not relabel new numbers as Phase 6 results.
-[The benchmark guide](bench/README.md) includes profiling, controls and demo
-restoration. Old Python-workload artifacts and the unverified historical ~9,600
-RPS statement are excluded from this table.
+[Full results, CPU/RSS, errors, and raw evidence →](bench/RESULTS.md)
+[Profiling, controls, and demo restoration →](bench/README.md)
 
-## Kubernetes and AWS
+</details>
 
-[The Kubernetes guide](k8s/README.md) provides Kustomize manifests with two proxy
-replicas, stable backend Services, admin-port health probes, TLS Secrets and
-per-Pod Prometheus scraping. With Docker API 1.48+, kubectl and kind v0.33.0:
+## Build, test, or deploy
+
+| I want to… | Start here |
+| --- | --- |
+| Understand the internals | [DESIGN.md](DESIGN.md) — ownership, lifecycle, defaults and trade-offs |
+| Run locally on Kubernetes | [k8s/README.md](k8s/README.md) — isolated 13-check kind experiment |
+| Explore EC2 deployment | [AWS runbook](docs/aws-deployment.md) — billable; live deployment unverified |
+| Check what was validated | [Validation history](docs/validation.md) — local results and hosted CI limits |
+
+<details>
+<summary><strong>Native build and test commands</strong></summary>
+
+Requires a C++17 compiler, Make or CMake 3.16+, OpenSSL 1.1.1+ development files,
+and Python 3.9+ for tests. Install `libssl-dev openssl` on Debian/Ubuntu or
+`openssl@3` with Homebrew. Set `OPENSSL_PREFIX` for a nonstandard Make location,
+or `OPENSSL_ROOT_DIR` for CMake.
 
 ```bash
-python3 k8s/kind-test.py --output out/kind-test
+make
+make test
 ```
 
-Use a new output directory per run. The runner creates a dedicated single-node
-kind cluster and kubeconfig, injects backend/probe failures, verifies 13 checks,
-and deletes its cluster. No cloud account is needed. Quotas remain per replica;
-single-node kind does not validate cross-node HA or full connection draining.
-
-[The AWS runbook](docs/aws-deployment.md) covers the separate Terraform/EC2 path:
-one proxy and two backend instances, release packaging, scoped IAM/OIDC and
-cleanup. Those resources are billable. Live AWS deployment is unverified; this
-repository does not claim an always-free hosted deployment.
-
-## Checks and validation
+For a manual run, start `python3 tools/backend.py --port 9091 --id backend-1`
+in a terminal; repeat for 9092/backend-2 and 9093/backend-3 in other terminals.
+Then run `./out/proxy --mode http` in another. `./out/proxy --help` lists options.
+[Routing/defaults →](DESIGN.md#configuration-and-resource-bounds)
 
 ```bash
 cmake -S . -B out/cmake -DCMAKE_BUILD_TYPE=Release
@@ -277,51 +274,30 @@ ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_
   ctest --test-dir out/sanitize --output-on-failure
 ```
 
-Use `detect_leaks=0` on macOS; LeakSanitizer is unavailable there. Every C++ target
-uses `-Wall -Wextra -Wpedantic -Werror`. Docker provides the same Linux checks:
+Use `detect_leaks=0` on macOS, where LeakSanitizer is unavailable. Docker offers
+`docker build --target sanitize-test --output=type=cacheonly .` for Linux checks.
+Strict warnings apply to every C++ target. The suite schedules 90 socket cases
+plus parser/limiter/health coverage and a TLS readiness fixture; macOS skips one
+source-IP case when its loopback alias is unavailable.
 
-```bash
-docker build --target sanitize-test --output=type=cacheonly .
-```
+</details>
 
-The regression suite schedules 90 socket cases plus parser/limiter/health unit
-coverage and a TLS readiness fixture. macOS skips the second-source-IP socket
-case when its loopback alias is unavailable. CI also checks Compose, Grafana,
-Terraform and kind. [Validation status](docs/validation.md) distinguishes local
-passes from hosted CI failures; a CI workflow's presence does not mean every run
-is green. No new performance measurements are claimed by the documentation phase.
+## Limits to know
 
-## Limitations
+- **Worker capacity:** HTTP can park idle clients; active I/O is still worker
+  bounded. TCP keeps a worker per stream. Default HTTP admission is 160 clients;
+  the 10,000-client benchmark explicitly raises the limit.
+- **Protocol scope:** HTTP messages are fully buffered; pipelining is serial.
+  There is no HTTP/2, HTTP/3, WebSocket/101 upgrade, CONNECT, or streaming support.
+- **Failure safety:** established TCP streams cannot migrate. HTTP permits one
+  alternative attempt under a narrow GET/HEAD transport-retry policy; complete
+  5xx and malformed responses are not retried. No exactly-once guarantee.
+- **Deployment scope:** startup-only IPv4 DNS, per-process quotas, no automatic
+  certificate reload or full connection draining. Single-node kind and the
+  single-proxy AWS design do not demonstrate production HA.
+- **Trust boundaries:** admin/upstream traffic is plaintext, logs are best-effort,
+  and metric snapshots are approximate. TLS has one startup-loaded chain, without
+  SNI certificate selection, mTLS or upstream TLS. Quotas may group clients behind
+  NAT. Demo monitoring is not a public management service.
 
-- Client HTTP/1.1 requests and HTTP/1.0/1.1 upstream replies are fully buffered
-  within configured limits. Pipelining is
-  serial. There is no HTTP/2, HTTP/3, CONNECT, WebSocket/101 upgrade, or streaming
-  response support. Connection-bound backend authentication is unsupported.
-- Idle HTTP connections can park, but active parsing, handshakes, backend work and
-  writes remain worker bounded. L4 uses one worker per stream. Default HTTP
-  admission is only `32 + 128 = 160` clients; the 10,000-client benchmark raises it.
-- IPv4 endpoints and startup-only DNS are supported. There is no dynamic service
-  discovery, runtime configuration reload, or health quorum. Recreated Kubernetes
-  Service IPs require a proxy restart; backend Pod replacement behind a stable
-  Service works.
-- TLS has one startup-loaded certificate chain, without SNI certificate selection,
-  mTLS, upstream TLS, automatic renewal, session resumption or early data.
-- Per-IP quotas are per process and can group clients behind NAT/SNAT. Shard-local
-  capacity may reject a new peer while another shard has space. Retry safety
-  depends on application GET/HEAD semantics and is not a general replay guarantee.
-- SIGTERM cancels active work; there is no full connection draining. The Kubernetes
-  preStop sleep only gives endpoint changes time to propagate. AWS has a single
-  proxy; Kubernetes tests use one node. Neither demonstrates production HA.
-- Logs are bounded and best-effort, metric snapshots are approximate, Kubernetes
-  Prometheus storage is disposable, and admin/upstream traffic is plaintext.
-  This repository supplies no public-service authentication or network isolation
-  guarantee; review deployment controls before exposing it.
-
-## Further reading
-
-- [Design, invariants and trade-offs](DESIGN.md)
-- [HTTP framing/routing](docs/phase2-http.md), [TLS](docs/phase3-tls.md),
-  [rate limiting](docs/phase4-rate-limiting.md), [failover](docs/phase5-failover.md)
-- [Observability](docs/phase1-observability.md), [dispatcher/performance design](docs/phase6-performance.md)
-- [Benchmark methodology and evidence](bench/README.md), [Kubernetes operations](k8s/README.md),
-  [AWS operations](docs/aws-deployment.md), [validation history](docs/validation.md)
+[Detailed constraints and design decisions →](DESIGN.md)
