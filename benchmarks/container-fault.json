@@ -1,0 +1,21 @@
+{
+  "timestamp_utc": "2026-11-21T22:46:17.743681+00:00",
+  "environment": "local Docker Compose; includes docker stop/start and polling overhead",
+  "initial_responses": {
+    "backend-1": 10,
+    "backend-2": 10,
+    "backend-3": 10
+  },
+  "degraded_responses": {
+    "backend-2": 30,
+    "backend-3": 30
+  },
+  "restored_responses": {
+    "backend-1": 10,
+    "backend-2": 10,
+    "backend-3": 10
+  },
+  "detection_seconds": 1.660179,
+  "recovery_seconds": 0.852437,
+  "prometheus_scrape_up": true
+}

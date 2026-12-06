@@ -1,0 +1,45 @@
+#pragma once
+#include "config.h"
+#include "http_io.h"
+#include "http_log.h"
+#include "http_parser.h"
+#include "http_pool.h"
+#include <atomic>
+#include <functional>
+
+class HttpProxy {
+public:
+    using Reserve = std::function<size_t(const std::vector<size_t>&)>;
+    using Release = std::function<void(size_t)>;
+    using Open = std::function<Socket(size_t, int)>;
+    HttpProxy(const Config& config, Metrics& metrics, const std::atomic<bool>& stopping,
+              Reserve reserve, Release release, Open open);
+    SessionStatus serve(int client, TlsStream* tls = nullptr);
+private:
+    struct Progress {
+        bool seen = false, delivered = false, head = false;
+        size_t backend;
+        int status = 0;
+        HttpDeadline started = HttpClock::now();
+        std::string id;
+    };
+    struct Reply { HttpMessage final; std::vector<HttpMessage> informational; };
+    HttpMessage read_request(HttpIO& client, std::string& pending, Progress& progress);
+    Reply read_response(HttpIO& backend, const HttpMessage& request, HttpDeadline deadline);
+    Reply forward(const HttpMessage& request, const std::string& peer, Progress& progress);
+    const std::vector<size_t>& route(const HttpMessage& request) const;
+    std::string next_id();
+    const Config& config_;
+    Metrics& metrics_;
+    const std::atomic<bool>& stopping_; // Cancellation is shared; Listener joins all workers before destruction.
+    Reserve reserve_;
+    Release release_;
+    Open open_;
+    HttpPool pool_;
+    HttpLog log_;
+    std::vector<size_t> defaults_;
+    std::vector<std::string> labels_;
+    std::string id_prefix_;
+    // Concurrent workers need distinct IDs; this sequence publishes no other state.
+    std::atomic<uint64_t> id_sequence_{0};
+};

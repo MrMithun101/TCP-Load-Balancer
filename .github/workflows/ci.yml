@@ -1,0 +1,72 @@
+name: Build and test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenSSL development files
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev openssl
+      - name: Find OpenSSL on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
+          echo "OPENSSL_PREFIX=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+      - run: make test
+      - name: Memory and undefined behavior checks
+        if: runner.os == 'Linux'
+        run: |
+          make clean
+          cmake -S . -B out/sanitize -DCMAKE_BUILD_TYPE=Debug -DTCP_LB_ENABLE_SANITIZERS=ON
+          cmake --build out/sanitize -j2
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ctest --test-dir out/sanitize --output-on-failure
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target test -t tcp-lb-test .
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - run: python3 tools/compose_smoke.py --output out/container-fault.json
+      - run: docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+      - run: python3 tools/monitoring_smoke.py
+      - run: docker compose exec -T prometheus promtool check metrics < out/phase1-metrics.prom
+      - run: LB_MODE=http docker compose up -d --wait --wait-timeout 180 proxy
+      - run: python3 tools/monitoring_smoke.py --http
+      - run: docker compose exec -T prometheus promtool check metrics < out/phase2-http-metrics.prom
+      - name: Verify TLS runtime and handshake metrics
+        run: |
+          bash tools/generate_cert.sh
+          TLS_UID=$(id -u) TLS_GID=$(id -g) docker compose -f compose.yaml -f compose.tls.yaml up -d --wait --wait-timeout 180 proxy
+          python3 tools/monitoring_smoke.py --http --tls-ca out/certs/server.crt
+          docker compose exec -T prometheus promtool check metrics < out/phase3-tls-metrics.prom
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: container-fault-results
+          path: |
+            out/container-fault.json
+            out/phase1-monitoring.json
+            out/phase1-metrics.prom
+            out/phase2-http-monitoring.json
+            out/phase2-http-metrics.prom
+            out/phase3-tls-monitoring.json
+            out/phase3-tls-metrics.prom
+      - run: docker compose down
+        if: always()
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: python3 tools/package_release.py
+      - run: terraform -chdir=infra/terraform fmt -check -recursive
+      - run: terraform -chdir=infra/terraform init -backend=false
+      - run: terraform -chdir=infra/terraform validate

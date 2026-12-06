@@ -1,0 +1,231 @@
+{
+  "environment": "native loopback; client, proxy and demo backends share one host; not an EC2 result",
+  "proxy_binary_sha256": "10a1c0b96d44e6880401b6ab99908f3b2900a363870944ae1d1fe718bb94617a",
+  "binary": "out/proxy",
+  "configurations": [
+    {
+      "timestamp_utc": "2026-11-21T22:50:51.427892+00:00",
+      "client_platform": "macOS-26.3.1-arm64-arm-64bit",
+      "python": "3.12.5",
+      "url": "http://127.0.0.1:61961/",
+      "requests": 1000,
+      "warmup_requests": 30,
+      "concurrency": 4,
+      "keep_alive": true,
+      "successful_requests": 1000,
+      "errors": {},
+      "error_rate": 0.0,
+      "elapsed_seconds": 0.141938,
+      "requests_per_second": 7045.32,
+      "latency_ms": {
+        "p50": 0.488,
+        "p95": 0.745,
+        "p99": 1.897
+      },
+      "backend_responses": {
+        "backend-2": 250,
+        "backend-0": 250,
+        "backend-1": 500
+      },
+      "strategy": "round-robin",
+      "workers": 4,
+      "backend": "Python stdlib ThreadingHTTPServer; same host"
+    },
+    {
+      "timestamp_utc": "2026-11-21T22:50:51.663937+00:00",
+      "client_platform": "macOS-26.3.1-arm64-arm-64bit",
+      "python": "3.12.5",
+      "url": "http://127.0.0.1:61982/",
+      "requests": 1000,
+      "warmup_requests": 30,
+      "concurrency": 16,
+      "keep_alive": true,
+      "successful_requests": 1000,
+      "errors": {},
+      "error_rate": 0.0,
+      "elapsed_seconds": 0.140694,
+      "requests_per_second": 7107.64,
+      "latency_ms": {
+        "p50": 2.1,
+        "p95": 3.848,
+        "p99": 4.845
+      },
+      "backend_responses": {
+        "backend-1": 375,
+        "backend-0": 313,
+        "backend-2": 312
+      },
+      "strategy": "round-robin",
+      "workers": 32,
+      "backend": "Python stdlib ThreadingHTTPServer; same host"
+    },
+    {
+      "timestamp_utc": "2026-11-21T22:50:51.934390+00:00",
+      "client_platform": "macOS-26.3.1-arm64-arm-64bit",
+      "python": "3.12.5",
+      "url": "http://127.0.0.1:62028/",
+      "requests": 1000,
+      "warmup_requests": 30,
+      "concurrency": 32,
+      "keep_alive": true,
+      "successful_requests": 1000,
+      "errors": {},
+      "error_rate": 0.0,
+      "elapsed_seconds": 0.142453,
+      "requests_per_second": 7019.85,
+      "latency_ms": {
+        "p50": 4.172,
+        "p95": 7.225,
+        "p99": 8.628
+      },
+      "backend_responses": {
+        "backend-1": 344,
+        "backend-2": 343,
+        "backend-0": 313
+      },
+      "strategy": "round-robin",
+      "workers": 32,
+      "backend": "Python stdlib ThreadingHTTPServer; same host"
+    },
+    {
+      "timestamp_utc": "2026-11-21T22:50:52.195171+00:00",
+      "client_platform": "macOS-26.3.1-arm64-arm-64bit",
+      "python": "3.12.5",
+      "url": "http://127.0.0.1:62106/",
+      "requests": 1000,
+      "warmup_requests": 30,
+      "concurrency": 4,
+      "keep_alive": true,
+      "successful_requests": 1000,
+      "errors": {},
+      "error_rate": 0.0,
+      "elapsed_seconds": 0.13292,
+      "requests_per_second": 7523.32,
+      "latency_ms": {
+        "p50": 0.504,
+        "p95": 0.724,
+        "p99": 0.961
+      },
+      "backend_responses": {
+        "backend-1": 500,
+        "backend-0": 250,
+        "backend-2": 250
+      },
+      "strategy": "least-conn",
+      "workers": 4,
+      "backend": "Python stdlib ThreadingHTTPServer; same host"
+    },
+    {
+      "timestamp_utc": "2026-11-21T22:50:52.581134+00:00",
+      "client_platform": "macOS-26.3.1-arm64-arm-64bit",
+      "python": "3.12.5",
+      "url": "http://127.0.0.1:62127/",
+      "requests": 1000,
+      "warmup_requests": 30,
+      "concurrency": 16,
+      "keep_alive": true,
+      "successful_requests": 1000,
+      "errors": {},
+      "error_rate": 0.0,
+      "elapsed_seconds": 0.256039,
+      "requests_per_second": 3905.66,
+      "latency_ms": {
+        "p50": 3.077,
+        "p95": 9.594,
+        "p99": 15.042
+      },
+      "backend_responses": {
+        "backend-1": 374,
+        "backend-2": 313,
+        "backend-0": 313
+      },
+      "strategy": "least-conn",
+      "workers": 32,
+      "backend": "Python stdlib ThreadingHTTPServer; same host"
+    },
+    {
+      "timestamp_utc": "2026-11-21T22:50:52.894558+00:00",
+      "client_platform": "macOS-26.3.1-arm64-arm-64bit",
+      "python": "3.12.5",
+      "url": "http://127.0.0.1:62175/",
+      "requests": 1000,
+      "warmup_requests": 30,
+      "concurrency": 32,
+      "keep_alive": true,
+      "successful_requests": 1000,
+      "errors": {},
+      "error_rate": 0.0,
+      "elapsed_seconds": 0.193234,
+      "requests_per_second": 5175.07,
+      "latency_ms": {
+        "p50": 4.333,
+        "p95": 12.263,
+        "p99": 17.547
+      },
+      "backend_responses": {
+        "backend-1": 344,
+        "backend-2": 344,
+        "backend-0": 312
+      },
+      "strategy": "least-conn",
+      "workers": 32,
+      "backend": "Python stdlib ThreadingHTTPServer; same host"
+    }
+  ],
+  "fault_experiment": {
+    "health_interval_ms": 100,
+    "connect_timeout_ms": 250,
+    "detection_seconds": 0.099788,
+    "recovery_seconds": 0.063632,
+    "measurement": "time from initiating server stop/start until polling observes health state; includes polling/server lifecycle overhead",
+    "degraded_workload": {
+      "timestamp_utc": "2026-11-21T22:50:53.351990+00:00",
+      "client_platform": "macOS-26.3.1-arm64-arm-64bit",
+      "python": "3.12.5",
+      "url": "http://127.0.0.1:62252/",
+      "requests": 1000,
+      "warmup_requests": 30,
+      "concurrency": 16,
+      "keep_alive": true,
+      "successful_requests": 1000,
+      "errors": {},
+      "error_rate": 0.0,
+      "elapsed_seconds": 0.155918,
+      "requests_per_second": 6413.63,
+      "latency_ms": {
+        "p50": 2.149,
+        "p95": 3.968,
+        "p99": 10.216
+      },
+      "backend_responses": {
+        "backend-2": 500,
+        "backend-1": 500
+      }
+    },
+    "restored_workload": {
+      "timestamp_utc": "2026-11-21T22:50:53.583483+00:00",
+      "client_platform": "macOS-26.3.1-arm64-arm-64bit",
+      "python": "3.12.5",
+      "url": "http://127.0.0.1:62252/",
+      "requests": 1000,
+      "warmup_requests": 30,
+      "concurrency": 16,
+      "keep_alive": true,
+      "successful_requests": 1000,
+      "errors": {},
+      "error_rate": 0.0,
+      "elapsed_seconds": 0.15721,
+      "requests_per_second": 6360.91,
+      "latency_ms": {
+        "p50": 2.261,
+        "p95": 4.688,
+        "p99": 6.293
+      },
+      "backend_responses": {
+        "backend-0": 375,
+        "backend-2": 312,
+        "backend-1": 313
+      }
+    }
+  }
+}

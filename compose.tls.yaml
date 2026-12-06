@@ -1,0 +1,8 @@
+# Opt-in local TLS termination; keep the admin endpoint and backends on plaintext.
+# Set TLS_UID/TLS_GID to the owner of out/certs/server.key (mode 0600).
+services:
+  proxy:
+    user: "${TLS_UID:-1000}:${TLS_GID:-1000}"
+    command: ["--bind", "0.0.0.0", "--metrics-bind", "0.0.0.0", "--backends", "backend1:8081,backend2:8081,backend3:8081", "--strategy", "${LB_STRATEGY:-round-robin}", "--workers", "${LB_WORKERS:-32}", "--mode", "${LB_MODE:-http}", "--tls-cert", "/run/tls/server.crt", "--tls-key", "/run/tls/server.key"]
+    volumes:
+      - ./out/certs:/run/tls:ro

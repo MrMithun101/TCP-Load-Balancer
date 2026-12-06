@@ -1,154 +1,77 @@
-#include <iostream>
-#include <cerrno>
-#include <cstring>
-#include <algorithm>
-#include <unistd.h>
-#include <sys/socket.h>
 #include "proxy.h"
-
+#include "network.h"
+#include "metrics.h"
+#include "readiness.h"
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <chrono>
+#include <cstring>
+#include <stdexcept>
+#include <poll.h>
+#include <sys/socket.h>
 #ifdef __linux__
-
-// ── Linux: epoll ──────────────────────────────────────────────────────────────
 #include <sys/epoll.h>
-
-bool Proxy::forward(int client_fd, int backend_fd)
-{
-    int epoll_fd = epoll_create1(0);
-    if (epoll_fd == -1) {
-        std::cerr << "epoll_create1 failed: " << strerror(errno) << std::endl;
-        return false;
-    }
-
-    struct epoll_event ev;
-    ev.events = EPOLLIN | EPOLLRDHUP; // EPOLLRDHUP detects half-close (peer shut down its write side)
-
-    ev.data.fd = client_fd;
-    epoll_ctl(epoll_fd, EPOLL_CTL_ADD, client_fd, &ev);
-
-    ev.data.fd = backend_fd;
-    epoll_ctl(epoll_fd, EPOLL_CTL_ADD, backend_fd, &ev);
-
-    struct epoll_event events[2];
-    char buffer[4096];
-
-    // Track which sides have finished sending (half-close state)
-    bool client_done  = false; // client has stopped sending (its write side is closed)
-    bool backend_done = false; // backend has stopped sending (its write side is closed)
-
-    while (!client_done || !backend_done) {
-        int n = epoll_wait(epoll_fd, events, 2, -1);
-        if (n == -1) {
-            std::cerr << "epoll_wait failed: " << strerror(errno) << std::endl;
-            break;
-        }
-
-        for (int i = 0; i < n; i++) {
-            int src_fd  = events[i].data.fd;
-            int dst_fd  = (src_fd == client_fd) ? backend_fd : client_fd;
-            bool& src_done = (src_fd == client_fd) ? client_done : backend_done;
-
-            // Data available to read — forward it
-            if (events[i].events & EPOLLIN) {
-                ssize_t bytes_read = read(src_fd, buffer, sizeof(buffer));
-                if (bytes_read > 0) {
-                    ssize_t written = 0;
-                    while (written < bytes_read) {
-                        ssize_t r = write(dst_fd, buffer + written, bytes_read - written);
-                        if (r == -1) {
-                            std::cerr << "Write error: " << strerror(errno) << std::endl;
-                            close(epoll_fd);
-                            // Return false: backend may be in a bad state
-                            return (dst_fd == client_fd);
-                        }
-                        written += r;
-                    }
-                }
-            }
-
-            // Half-close: peer shut down its write side (or fully closed)
-            // Tell the other side we are done sending, but keep reading any remaining data
-            if (events[i].events & (EPOLLRDHUP | EPOLLHUP | EPOLLERR)) {
-                if (!src_done) {
-                    shutdown(dst_fd, SHUT_WR); // Signal to other side: no more data coming
-                    src_done = true;
-                }
-            }
-        }
-    }
-
-    close(epoll_fd);
-    // backend_done == true means nginx closed its side, so the backend fd is no longer usable
-    return !backend_done;
-}
-
-#else
-
-// ── macOS / other: select ─────────────────────────────────────────────────────
-#include <sys/select.h>
-
-bool Proxy::forward(int client_fd, int backend_fd)
-{
-    char buffer[4096];
-    bool client_done  = false;
-    bool backend_done = false;
-
-    while (!client_done || !backend_done) {
-        fd_set read_fds;
-        FD_ZERO(&read_fds);
-
-        if (!client_done)  FD_SET(client_fd,  &read_fds);
-        if (!backend_done) FD_SET(backend_fd, &read_fds);
-
-        int nfds = std::max(client_fd, backend_fd) + 1;
-        int ready = select(nfds, &read_fds, NULL, NULL, NULL);
-        if (ready == -1) {
-            std::cerr << "Error in select: " << strerror(errno) << std::endl;
-            break;
-        }
-
-        // Forward data from client to backend
-        if (!client_done && FD_ISSET(client_fd, &read_fds)) {
-            ssize_t bytes_read = read(client_fd, buffer, sizeof(buffer));
-            if (bytes_read > 0) {
-                ssize_t written = 0;
-                while (written < bytes_read) {
-                    ssize_t r = write(backend_fd, buffer + written, bytes_read - written);
-                    if (r == -1) {
-                        std::cerr << "Error writing to backend: " << strerror(errno) << std::endl;
-                        return false;
-                    }
-                    written += r;
-                }
-            } else {
-                // Client shut down its write side — tell backend no more data is coming
-                shutdown(backend_fd, SHUT_WR);
-                client_done = true;
-            }
-        }
-
-        // Forward data from backend to client
-        if (!backend_done && FD_ISSET(backend_fd, &read_fds)) {
-            ssize_t bytes_read = read(backend_fd, buffer, sizeof(buffer));
-            if (bytes_read > 0) {
-                ssize_t written = 0;
-                while (written < bytes_read) {
-                    ssize_t r = write(client_fd, buffer + written, bytes_read - written);
-                    if (r == -1) {
-                        std::cerr << "Error writing to client: " << strerror(errno) << std::endl;
-                        return true; // client side failed, backend may still be ok
-                    }
-                    written += r;
-                }
-            } else {
-                // Backend shut down its write side — tell client no more data is coming
-                shutdown(client_fd, SHUT_WR);
-                backend_done = true;
-            }
-        }
-    }
-
-    // Return true only if backend connection is still healthy (can be reused)
-    return !backend_done;
-}
-
 #endif
+namespace {
+using Clock = std::chrono::steady_clock;
+struct Buffer {
+    std::array<char, 65536> data{};
+    size_t begin = 0, end = 0;
+    size_t size() const { return end - begin; }
+    void compact() {
+        if (begin) { memmove(data.data(), data.data() + begin, size()); end -= begin; begin = 0; }
+    }
+};
+bool would_block() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR; }
+}
+ForwardResult Proxy::forward(int client, int backend, int idle_timeout_ms,
+                             const std::atomic<bool>& stopping, TrafficCounters& traffic, TlsStream* tls, int shutdown_timeout_ms) {
+    if (tls) return forward_tls(client, backend, idle_timeout_ms, stopping, traffic, *tls, shutdown_timeout_ms);
+    ForwardResult result;
+    SessionReadiness readiness(client, backend);
+    int fds[2]{client, backend};
+    Buffer pending[2];
+    bool eof[2]{false, false}, write_closed[2]{false, false};
+    auto last_activity = Clock::now();
+    while (!stopping.load(std::memory_order_relaxed)) {
+        // Flush all buffered bytes before propagating the corresponding FIN.
+        for (int i = 0; i < 2; ++i) {
+            if (eof[i] && !pending[i].size() && !write_closed[1-i]) {
+                shutdown(fds[1-i], SHUT_WR); write_closed[1-i] = true;
+            }
+        }
+        if (eof[0] && eof[1] && !pending[0].size() && !pending[1].size()) return result;
+        auto idle = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - last_activity).count();
+        if (idle >= idle_timeout_ms) { result.timed_out = true; return result; }
+        short wanted[2]{0, 0}, ready[2]{};
+        for (int i = 0; i < 2; ++i) {
+            if (!eof[i] && pending[i].size() < pending[i].data.size()) wanted[i] |= POLLIN;
+            if (pending[1-i].size()) wanted[i] |= POLLOUT;
+        }
+        int count = readiness.wait(wanted, ready, static_cast<int>(std::min<int64_t>(100, idle_timeout_ms-idle)));
+        if (count < 0) { if (errno == EINTR) continue; result.error = true; return result; }
+        for (int i = 0; i < 2; ++i) {
+            if (ready[i] & (POLLERR | POLLNVAL)) { result.error = true; return result; }
+            auto& incoming = pending[i];
+            if (!eof[i] && (wanted[i] & POLLIN) && (ready[i] & (POLLIN | POLLHUP))) {
+                incoming.compact();
+                ssize_t n = recv(fds[i], incoming.data.data() + incoming.end, incoming.data.size() - incoming.end, 0);
+                if (n > 0) { incoming.end += static_cast<size_t>(n); last_activity = Clock::now(); }
+                else if (n == 0) eof[i] = true;
+                else if (!would_block()) { result.error = true; return result; }
+            }
+            auto& outgoing = pending[1-i];
+            if (outgoing.size() && (ready[i] & POLLOUT)) {
+                ssize_t n = send(fds[i], outgoing.data.data() + outgoing.begin, outgoing.size(), 0);
+                if (n > 0) {
+                    outgoing.begin += static_cast<size_t>(n);
+                    (i == 1 ? result.upstream_bytes : result.downstream_bytes) += static_cast<uint64_t>(n);
+                    (i == 1 ? traffic.upstream : traffic.downstream).add(static_cast<uint64_t>(n));
+                    last_activity = Clock::now();
+                } else if (n == 0 || !would_block()) { result.error = true; return result; }
+            }
+        }
+    }
+    return result;
+}

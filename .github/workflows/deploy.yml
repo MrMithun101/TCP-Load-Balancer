@@ -1,0 +1,51 @@
+name: Deploy to EC2
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ec2-production
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target test -t tcp-lb-test .
+      - run: python3 tools/package_release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out/release.tgz
+  deploy:
+    needs: test
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      RELEASE_BUCKET: ${{ vars.RELEASE_BUCKET }}
+      DEPLOY_DOCUMENT: ${{ vars.DEPLOY_DOCUMENT }}
+      PROXY_INSTANCE_ID: ${{ vars.PROXY_INSTANCE_ID }}
+      BACKEND_INSTANCE_IDS: ${{ vars.BACKEND_INSTANCE_IDS }}
+      DEPLOY_LOG_GROUP: ${{ vars.DEPLOY_LOG_GROUP }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy verified release and check readiness
+        run: |
+          python3 tools/deploy.py --release out/release.tgz \
+            --bucket "$RELEASE_BUCKET" --document "$DEPLOY_DOCUMENT" \
+            --proxy "$PROXY_INSTANCE_ID" --backends "$BACKEND_INSTANCE_IDS" \
+            --log-group "$DEPLOY_LOG_GROUP"

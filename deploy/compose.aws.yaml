@@ -1,0 +1,29 @@
+name: tcp-lb
+services:
+  proxy:
+    image: "tcp-lb-proxy:${RELEASE_SHA:?RELEASE_SHA required}"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports: ["8080:8080", "127.0.0.1:9090:9090"]
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: "${AWS_REGION:?AWS_REGION required}"
+        awslogs-group: "${LOG_GROUP:?LOG_GROUP required}"
+        awslogs-stream: proxy
+    command: ["--bind", "0.0.0.0", "--metrics-bind", "0.0.0.0", "--backends", "${LB_BACKENDS:?LB_BACKENDS required}", "--strategy", "${LB_STRATEGY:-round-robin}", "--workers", "${LB_WORKERS:-32}"]
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:9095:9090"]
+    volumes:
+      - ../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    depends_on: [proxy]
+volumes:
+  prometheus-data:

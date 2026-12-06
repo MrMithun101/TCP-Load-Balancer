@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+dnf install -y docker python3
+systemctl enable --now docker amazon-ssm-agent
+mkdir -p /usr/local/lib/docker/cli-plugins /opt/tcp-lb/releases
+compose_url=https://github.com/docker/compose/releases/download/v2.39.4
+curl -fsSL "$compose_url/docker-compose-linux-x86_64" -o /tmp/docker-compose-linux-x86_64
+curl -fsSL "$compose_url/docker-compose-linux-x86_64.sha256" -o /tmp/docker-compose-linux-x86_64.sha256
+(cd /tmp && sha256sum -c docker-compose-linux-x86_64.sha256)
+install -m 0755 /tmp/docker-compose-linux-x86_64 /usr/local/lib/docker/cli-plugins/docker-compose
+cat > /etc/tcp-lb.env <<'ENV'
+ROLE='${role}'
+BACKEND_ID='${backend_id}'
+LB_BACKENDS='${backends}'
+AWS_REGION='${region}'
+RELEASE_BUCKET='${bucket}'
+LOG_GROUP='${log_group}'
+ENV
+chmod 0600 /etc/tcp-lb.env
+cat > /usr/local/sbin/tcp-lb-deploy <<'DEPLOY'
+${deploy_script}
+DEPLOY
+chmod 0755 /usr/local/sbin/tcp-lb-deploy
+/usr/local/sbin/tcp-lb-deploy '${key}' '${sha}'

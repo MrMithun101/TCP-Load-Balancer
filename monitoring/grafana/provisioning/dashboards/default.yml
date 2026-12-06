@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: TCP load balancer
+    orgId: 1
+    folder: TCP Load Balancer
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /var/lib/grafana/dashboards

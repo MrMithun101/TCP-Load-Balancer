@@ -1,0 +1,26 @@
+groups:
+  - name: tcp-load-balancer
+    rules:
+      - alert: LoadBalancerUnavailable
+        expr: up{job="tcp-load-balancer"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: Load balancer metrics cannot be scraped
+      - alert: BackendUnavailable
+        expr: tcp_lb_backend_up == 0
+        for: 10s
+        labels: {severity: warning}
+        annotations:
+          summary: "Backend {{ $labels.backend }} is unavailable"
+      - alert: AllBackendsUnavailable
+        expr: sum by (instance, job) (tcp_lb_backend_up) == 0
+        for: 5s
+        labels: {severity: critical}
+        annotations:
+          summary: No healthy backends remain
+      - alert: ConnectionsRejected
+        expr: increase(tcp_lb_rejected_connections_total[1m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: The load balancer queue is full

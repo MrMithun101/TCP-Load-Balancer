@@ -1,3 +1,10 @@
 build/
 .git/
 .DS_Store
+out/
+__pycache__/
+*.pyc
+infra/
+benchmarks/
+.env
+*.key

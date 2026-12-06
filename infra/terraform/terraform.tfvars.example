@@ -1,0 +1,7 @@
+region        = "ca-central-1"
+project       = "tcp-lb-demo"
+client_cidr   = "203.0.113.10/32" # Replace with your actual public IPv4 address.
+instance_type = "t3.small"
+# Optional CI/CD. Configure the account OIDC provider first, then verify the exact subject.
+# github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+# github_oidc_subject = "repo:MrMithun101/TCP-Load-Balancer:environment:production"

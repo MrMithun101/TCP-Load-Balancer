@@ -1,30 +1,20 @@
 #pragma once
-
-#include <iostream>
-#include "thread_pool.h"
-#include <thread>
-#include <vector>
-#include <queue>
-#include <mutex>
 #include <condition_variable>
 #include <functional>
-
-// Declare Class
-class ThreadPool
-{
-    // Public
-    public:
-        ThreadPool(size_t num_threads); // Initialize Constructor
-        void enqueue(std::function<void()> task);
-        ~ThreadPool(); // Destructor
-
-    // Private
-    private:
-        std::queue<std::function<void()>> tasks_;
-        std::vector<std::thread> workers_;
-        std::mutex queue_mutex_;
-        std::condition_variable condition_;
-        bool stop_;
-    
-    
+#include <mutex>
+#include <queue>
+#include <thread>
+#include <vector>
+class ThreadPool {
+public:
+    ThreadPool(size_t threads, size_t capacity);
+    ~ThreadPool();
+    bool enqueue(std::function<void()> task);
+private:
+    std::mutex mutex_; // Protects queue ownership and the stop predicate shared by workers/producers.
+    std::condition_variable ready_;
+    std::queue<std::function<void()>> tasks_;
+    std::vector<std::thread> workers_;
+    size_t capacity_;
+    bool stopping_ = false;
 };
