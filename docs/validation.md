@@ -1,3 +1,26 @@
+# Validation status — Phase 8, December 6, 2026
+
+## Documentation and implementation review
+
+- Rewrote the README around the current architecture and execution model, local/native/TLS commands, request lifecycle, failover, metric semantics, measured benchmark summary, Kubernetes/AWS scope, checks and limitations. Added an ASCII architecture diagram without a rendering-tool dependency.
+- Added `DESIGN.md` as an engineering design document: goals/non-goals, component map, exclusive session ownership, one-shot readiness and completion publication, synchronization boundaries, L4 half-closes, HTTP parsing/pooling/retry lifecycle, health generations/backoff, limiter capacity/eviction trade-offs, TLS retry contracts, observability consistency, defaults/bounds, exception lifetime and shutdown, measurement evidence and deployment trust boundaries.
+- Cross-checked descriptions against current C++ implementation and CLI help. HTTP idle readiness is distinct from active worker I/O; cookie-bearing requests may reuse upstream sockets; successful health probes do not reset flapping-application backoff; readiness does not guarantee every route is available. No runtime, test, benchmark, deployment or CI implementation changed in this phase.
+
+## Strict builds and regression checks
+
+- Fresh native macOS/Clang strict compilation and `make test` passed with `-Wall -Wextra -Wpedantic -Werror`. All 90 scheduled socket cases completed: 89 passed, with the existing unavailable-127.0.0.2 source-IP case skipped. Parser deterministic/10000 malformed-input trials, limiter/health/pool scenarios, and the TLS readiness/backpressure fixture passed. Log: `out/phase8/native-release.log`.
+- Fresh Linux GCC/OpenSSL release and ASan/UBSan/LeakSanitizer checks each passed all nine CTest groups, with no sanitizer findings. Used the existing `sanitize-test` Docker target with `--no-cache-filter sanitize-test` to execute checks again rather than reuse a test-result layer. Log: `out/phase8/linux-checks.log`. The existing credential-free Docker configuration avoided the previously observed local credential-helper stall.
+- Native README routing example passed on isolated temporary ports: three standard-library backends, least-connections configuration, exact Host/prefix selection of backend 2, request-ID forwarding, POST echo, readiness and metrics. All temporary processes were stopped. Evidence: `out/phase8/readme-smoke.json`.
+
+## Documentation, measurement and scope checks
+
+- Recomputed the primary benchmark summary from the retained raw trial/sample files using `bench/summary.py`; every README RPS and p50/p99 table cell matches the recomputed values. Historical error counts and the progress/throughput distinction remain explicit. No new throughput runs, performance numbers or capacity claims were added. Evidence: `out/phase8/recomputed-summary.json` and `recomputed-tables.md`.
+- Checked Markdown code fences, local links/anchors, whitespace, and CLI options used in the examples. Source/document hashes and the review diff are retained in ignored `out/phase8/`.
+- The pushed Phase 7 hosted run passed Kubernetes, containers and Terraform. Its macOS job failed while waiting for all three test backends to become healthy before the SIGKILL test began; Ubuntu was cancelled by matrix fail-fast. This is a recorded hosted validation limit, not a Phase 8 local test failure or proof that hosted CI is green. The current native/Linux reruns passed without changing that harness. See [the Phase 7 run](https://github.com/MrMithun101/TCP-Load-Balancer/actions/runs/47667816791).
+- Existing kind manifests and benchmark measurements were not rerun or changed for documentation-only edits. No cloud resources were created and the existing local demo was left running. Phase 8 is complete. Work stopped at Phase 8.
+
+---
+
 # Validation status — Phase 7, December 6, 2026
 
 ## Kubernetes manifests and live acceptance
