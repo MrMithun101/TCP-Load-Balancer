@@ -65,7 +65,11 @@ ForwardResult Proxy::forward_tls(int client, int backend, int idle_timeout_ms,
         int count = readiness.wait(wanted, ready, timeout);
         if (count < 0) { if (errno == EINTR) continue; result.error = true; return result; }
         if (buffered) ready[0] |= tls.read_interest();
-        if ((ready[0] | ready[1]) & (POLLERR | POLLNVAL)) { result.error = true; return result; }
+        if ((ready[0] | ready[1]) & (POLLERR | POLLNVAL)) {
+            result.error = true;
+            result.backend_failure = !(ready[0] & (POLLERR | POLLNVAL)) && (ready[1] & (POLLERR | POLLNVAL));
+            return result;
+        }
         if (can_read && readable(ready[0], tls.read_interest())) {
             upstream.compact();
             auto value = tls.read(upstream.data.data()+upstream.end, upstream.data.size()-upstream.end);
@@ -85,14 +89,14 @@ ForwardResult Proxy::forward_tls(int client, int backend, int idle_timeout_ms,
             ssize_t n = recv(backend, downstream.data.data()+downstream.end, downstream.data.size()-downstream.end, 0);
             if (n > 0) { downstream.end += static_cast<size_t>(n); last_activity = Clock::now(); }
             else if (!n) backend_eof = true;
-            else if (!would_block()) { result.error = true; return result; }
+            else if (!would_block()) { result.error = true; result.backend_failure = true; return result; }
         }
         if (upstream.size() && (ready[1] & POLLOUT)) {
             ssize_t n = send(backend, upstream.data.data()+upstream.begin, upstream.size(), 0);
             if (n > 0) {
                 upstream.begin += static_cast<size_t>(n); result.upstream_bytes += static_cast<size_t>(n);
                 traffic.upstream.add(static_cast<uint64_t>(n)); last_activity = Clock::now();
-            } else if (!n || !would_block()) { result.error = true; return result; }
+            } else if (!n || !would_block()) { result.error = true; result.backend_failure = true; return result; }
         }
     }
     return result;

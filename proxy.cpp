@@ -52,14 +52,14 @@ ForwardResult Proxy::forward(int client, int backend, int idle_timeout_ms,
         int count = readiness.wait(wanted, ready, static_cast<int>(std::min<int64_t>(100, idle_timeout_ms-idle)));
         if (count < 0) { if (errno == EINTR) continue; result.error = true; return result; }
         for (int i = 0; i < 2; ++i) {
-            if (ready[i] & (POLLERR | POLLNVAL)) { result.error = true; return result; }
+            if (ready[i] & (POLLERR | POLLNVAL)) { result.error = true; result.backend_failure = i == 1; return result; }
             auto& incoming = pending[i];
             if (!eof[i] && (wanted[i] & POLLIN) && (ready[i] & (POLLIN | POLLHUP))) {
                 incoming.compact();
                 ssize_t n = recv(fds[i], incoming.data.data() + incoming.end, incoming.data.size() - incoming.end, 0);
                 if (n > 0) { incoming.end += static_cast<size_t>(n); last_activity = Clock::now(); }
                 else if (n == 0) eof[i] = true;
-                else if (!would_block()) { result.error = true; return result; }
+                else if (!would_block()) { result.error = true; result.backend_failure = i == 1; return result; }
             }
             auto& outgoing = pending[1-i];
             if (outgoing.size() && (ready[i] & POLLOUT)) {
@@ -69,7 +69,7 @@ ForwardResult Proxy::forward(int client, int backend, int idle_timeout_ms,
                     (i == 1 ? result.upstream_bytes : result.downstream_bytes) += static_cast<uint64_t>(n);
                     (i == 1 ? traffic.upstream : traffic.downstream).add(static_cast<uint64_t>(n));
                     last_activity = Clock::now();
-                } else if (n == 0 || !would_block()) { result.error = true; return result; }
+                } else if (n == 0 || !would_block()) { result.error = true; result.backend_failure = i == 1; return result; }
             }
         }
     }

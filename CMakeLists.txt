@@ -33,6 +33,8 @@ add_library(tcp_lb_core STATIC
     tls.cpp
     tls_proxy.cpp
     rate_limiter.cpp
+    backend_health.cpp
+    health_probe.cpp
 )
 
 target_include_directories(tcp_lb_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -67,4 +69,10 @@ if(BUILD_TESTING)
     add_test(NAME rate_limit_integration COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/rate_limit_integration.py --binary $<TARGET_FILE:proxy>)
     set_tests_properties(rate_limit_integration PROPERTIES TIMEOUT 150)
+    add_executable(backend_health_tests tests/backend_health_tests.cpp)
+    target_link_libraries(backend_health_tests PRIVATE tcp_lb_core)
+    add_test(NAME backend_health COMMAND backend_health_tests)
+    add_test(NAME failover_integration COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/failover_integration.py --binary $<TARGET_FILE:proxy>)
+    set_tests_properties(failover_integration PROPERTIES TIMEOUT 180)
 endif()

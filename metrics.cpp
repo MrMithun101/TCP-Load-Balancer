@@ -86,11 +86,14 @@ std::string Metrics::render(const std::vector<BackendSnapshot>& snapshots) const
     metric("tcp_lb_background_errors_total", "counter", "Unexpected admin or health service failures triggering shutdown.", background_errors.value());
     metric("tcp_lb_rate_limited_total", "counter", "No L4 admission limiter; HTTP admission telemetry uses a separate metric family.", 0);
     metric("tcp_lb_uptime_seconds", "gauge", "Seconds since process start.", std::chrono::duration<double>(std::chrono::steady_clock::now()-started_).count());
-    family(out, "tcp_lb_backend_up", "gauge", "Last TCP probe or passive connect-failure state.");
+    family(out, "tcp_lb_backend_up", "gauge", "Routing availability after mode-appropriate health probes and ejection cooldown.");
     family(out, "tcp_lb_backend_active_connections", "gauge", "Reserved and established sessions per backend.");
     family(out, "tcp_lb_backend_connections_total", "counter", "Successful application TCP connects per backend.");
     family(out, "tcp_lb_backend_connect_failures_total", "counter", "Failed application TCP connects per backend.");
-    family(out, "tcp_lb_backend_health_check_failures_total", "counter", "Failed active TCP health probes per backend.");
+    family(out, "tcp_lb_backend_health_check_failures_total", "counter", "Failed active mode-appropriate health probes per backend.");
+    family(out, "tcp_lb_backend_ejections_total", "counter", "Backend ejections or failed recovery probes by bounded cause.");
+    family(out, "tcp_lb_backend_consecutive_failures", "gauge", "Passive failure streak retained until successful application completion or probe re-admission.");
+    family(out, "tcp_lb_backend_backoff_seconds", "gauge", "Remaining ejection cooldown; zero does not imply probe recovery succeeded.");
     for (size_t i = 0; i < snapshots.size(); ++i) {
         const auto& state = snapshots[i];
         const auto& counters = *backends_[i];
@@ -99,7 +102,11 @@ std::string Metrics::render(const std::vector<BackendSnapshot>& snapshots) const
             << "tcp_lb_backend_active_connections" << label << state.active << '\n'
             << "tcp_lb_backend_connections_total" << label << counters.connections.value() << '\n'
             << "tcp_lb_backend_connect_failures_total" << label << counters.connect_failures.value() << '\n'
-            << "tcp_lb_backend_health_check_failures_total" << label << counters.health_failures.value() << '\n';
+            << "tcp_lb_backend_health_check_failures_total" << label << counters.health_failures.value() << '\n'
+            << "tcp_lb_backend_consecutive_failures" << label << state.consecutive_failures << '\n'
+            << "tcp_lb_backend_backoff_seconds" << label << state.backoff_seconds << '\n'
+            << "tcp_lb_backend_ejections_total{backend=\"" << labels_[i] << "\",reason=\"active\"} " << counters.ejections[0].value() << '\n'
+            << "tcp_lb_backend_ejections_total{backend=\"" << labels_[i] << "\",reason=\"passive\"} " << counters.ejections[1].value() << '\n';
     }
     family(out, "tcp_lb_sessions_total", "counter", "Finished L4 worker sessions by backend and transport outcome; status is not an HTTP code.");
     for (size_t i = 0; i < backends_.size(); ++i) {
@@ -118,6 +125,14 @@ std::string Metrics::render(const std::vector<BackendSnapshot>& snapshots) const
         tls_handshake_duration.write(out, "tls_lb_handshake_duration_seconds", "Client TLS handshake attempt lifetime including failures and timeouts; excludes queue wait and HTTP processing.");
     }
     if (!http_backends_.empty()) {
+        metric("http_lb_retries_total", "counter", "Second backend attempts; at most one per client request, including safe pre-write connect fallback.", http_retries.value());
+        metric("http_lb_retry_successes_total", "counter", "Second backend attempts yielding a complete status below 500 before client delivery.", http_retry_successes.value());
+        family(out, "http_lb_backend_attempts_total", "counter", "Selected application backend attempts including setup or cancellation; excludes health probes.");
+        family(out, "http_lb_backend_failures_total", "counter", "Backend transport protocol or 5xx attempt failures; excludes client cancellation and local setup errors.");
+        for (size_t i = 0; i < snapshots.size(); ++i) {
+            out << "http_lb_backend_attempts_total{backend=\"" << labels_[i] << "\"} " << http_backends_[i]->attempts.value() << '\n'
+                << "http_lb_backend_failures_total{backend=\"" << labels_[i] << "\"} " << http_backends_[i]->failures.value() << '\n';
+        }
         metric("http_lb_rate_limit_enabled", "gauge", "Whether HTTP per-peer request limiting is configured.", rate_limit_enabled_);
         metric("http_lb_rate_limit_buckets", "gauge", "Stored IP buckets including stale entries awaiting lazy cleanup; bounded by configured capacity.", http_rate_limit_buckets.value());
         metric("http_lb_rate_limit_evictions_total", "counter", "Stale IP buckets removed after safe full-refill idle age.", http_rate_limit_evictions.value());

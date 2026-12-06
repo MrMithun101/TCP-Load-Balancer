@@ -101,8 +101,10 @@ def run(http_mode=False):
         ]
         report["tls_queries"] = []
         for expr in tls_queries:
-            values = eventually(lambda: query(expr, grafana=True))
-            assert values and all(math.isfinite(float(row["value"][1])) for row in values), expr
+            def finite_series():
+                values = query(expr, grafana=True)
+                return values if values and all(math.isfinite(float(row["value"][1])) for row in values) else False
+            values = eventually(finite_series)
             report["tls_queries"].append({"query": expr, "series": len(values)})
     (output / (prefix + "-monitoring.json")).write_text(json.dumps(report, indent=2) + "\n")
     print(f"Provisioned dashboard and {len(verified)} queries verified through Grafana's Prometheus datasource.")

@@ -1,6 +1,7 @@
 #include "listener.h"
 #include "http_parser.h"
 #include <cmath>
+#include <algorithm>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -38,6 +39,12 @@ void usage() {
         "  --tls-key PATH           Unencrypted PEM private key; enables client TLS\n"
         "  --tls-handshake-timeout-ms N  Absolute handshake deadline (5000)\n"
         "  --tls-shutdown-timeout-ms N   close_notify write deadline (1000)\n"
+        "  --health-timeout-ms N     Total HTTP probe deadline (1000)\n"
+        "  --http-health-path PATH   HTTP probe request target (/healthz)\n"
+        "  --http-health-host HOST   Probe Host header (backend host:port)\n"
+        "  --passive-failure-threshold N  Consecutive backend failures before ejection (1)\n"
+        "  --eject-backoff-ms N      Initial ejection cooldown (250)\n"
+        "  --eject-max-backoff-ms N  Maximum exponential cooldown (30000)\n"
         "  --route HOST,PREFIX,I,... Repeatable HTTP route to zero-based backend indices\n"
         "  --http-header-timeout-ms N   Absolute header deadline after first bytes (5000)\n"
         "  --http-request-timeout-ms N  Total request read deadline (10000)\n"
@@ -73,6 +80,17 @@ int main(int argc, char* argv[]) {
             else if (key == "--connect-timeout-ms") config.connect_timeout_ms = number(value, 1, 60000);
             else if (key == "--idle-timeout-ms") config.idle_timeout_ms = number(value, 1, 3600000);
             else if (key == "--health-interval-ms") config.health_interval_ms = number(value, 50, 60000);
+            else if (key == "--health-timeout-ms") config.health_timeout_ms = number(value, 1, 60000);
+            else if (key == "--passive-failure-threshold") config.passive_failure_threshold = number(value, 1, 1000);
+            else if (key == "--eject-backoff-ms") config.eject_backoff_ms = number(value, 1, 3600000);
+            else if (key == "--eject-max-backoff-ms") config.eject_max_backoff_ms = number(value, 1, 3600000);
+            else if (key == "--http-health-path") {
+                if (value.empty() || value.front() != '/' || value.find('#') != std::string::npos ||
+                    !std::all_of(value.begin(), value.end(), [](unsigned char c) { return c >= 33 && c <= 126; }))
+                    throw std::runtime_error("invalid HTTP health path");
+                config.http_health_path = value;
+            }
+            else if (key == "--http-health-host") { http_host(value); config.http_health_host = value; }
             else if (key == "--mode") config.mode = value;
             else if (key == "--tls-cert") config.tls_cert = value;
             else if (key == "--tls-key") config.tls_key = value;
@@ -128,6 +146,7 @@ int main(int argc, char* argv[]) {
         }
         if (config.strategy != "round-robin" && config.strategy != "least-conn") throw std::runtime_error("strategy must be round-robin or least-conn");
         if (config.backends.empty() || config.backends.size() > 128) throw std::runtime_error("expected 1 to 128 backends");
+        if (config.eject_max_backoff_ms < config.eject_backoff_ms) throw std::runtime_error("maximum ejection backoff must be at least initial backoff");
         if (config.mode != "l4" && config.mode != "http") throw std::runtime_error("mode must be l4 or http");
         if (config.mode != "http" && config.http_rate_limit_rps > 0)
             throw std::runtime_error("HTTP request rate limiting requires --mode http");

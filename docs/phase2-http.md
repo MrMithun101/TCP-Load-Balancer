@@ -1,5 +1,7 @@
 # Phase 2: HTTP/1.1 reverse proxy
 
+This page records the Phase 2 implementation. [Phase 5](phase5-failover.md) supersedes its health and retry policy with HTTP probes, passive ejection/backoff, and at most one alternative backend attempt.
+
 Phase 2 adds an explicit HTTP mode. Default L4 forwarding, its routing strategies, its admin port, and its TCP metrics remain available. No TLS, rate limiter, HTTP health probing, idempotent replay, Kubernetes, or throughput claims are added here.
 
 ## Configuration and demo

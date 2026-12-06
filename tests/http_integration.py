@@ -42,13 +42,11 @@ class Backend(socketserver.ThreadingTCPServer):
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         self.request.settimeout(3)
-        with self.server.lock:
-            self.server.connections += 1
-            connection = self.server.connections
+        connection = None
         while True:
             line = self.rfile.readline(16385)
             if not line:
-                return  # Health probes perform no HTTP exchange.
+                return  # A TCP-only probe performs no HTTP exchange.
             method, target, _ = line.decode().strip().split(" ")
             headers = {}
             while True:
@@ -77,6 +75,13 @@ class Handler(socketserver.StreamRequestHandler):
                 body = bytes(body)
             else:
                 body = self.rfile.read(int(headers.get("content-length", 0)))
+            if target == "/healthz":
+                self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nok\n")
+                return
+            if connection is None:
+                with self.server.lock:
+                    self.server.connections += 1
+                    connection = self.server.connections
             if target.startswith("/slow"):
                 time.sleep(.35)
             if target == "/drop":
@@ -312,6 +317,7 @@ class HttpIntegration(unittest.TestCase):
         lb = self.start("--http-max-response-bytes", "4096")
         for target in ("/drop", "/truncate", "/bad-framing", "/large", "/extra"):
             with self.subTest(target=target):
+                lb.wait_up(3)  # Each case must exercise its response parser, not a previous case's ejection.
                 self.assertEqual(self.http(lb, target)[0], 502)
 
     def test_backend_deadline_is_504_and_client_header_deadline_is_408(self):

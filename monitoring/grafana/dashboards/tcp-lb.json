@@ -3,7 +3,7 @@
   "title": "TCP Load Balancer \u2014 L4",
   "description": "Phase 1 transport metrics; no HTTP request metrics.",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "tags": [
     "tcp",
@@ -224,7 +224,7 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "Backend TCP reachability",
+      "title": "Backend routing availability \u2014 L4",
       "description": "A successful TCP connect probe establishes reachability, not application health.",
       "gridPos": {
         "x": 12,
@@ -610,8 +610,8 @@
     {
       "id": 12,
       "type": "stat",
-      "title": "Rate-limiter placeholder \u2014 Phase 4 pending",
-      "description": "Always zero; Phase 1 does not enforce rate limiting.",
+      "title": "L4 rate-limiter compatibility zero",
+      "description": "L4 has no HTTP admission limiter. In HTTP mode, see the separate HTTP dashboard and http_lb_rate_limited_total.",
       "gridPos": {
         "x": 0,
         "y": 44,
@@ -641,6 +641,112 @@
           ],
           "fields": "",
           "values": false
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Backend ejections and failed recovery probes",
+      "description": "Active failures include failed recovery probes while already down. Passive failures eject at the configured consecutive-failure threshold. These are backend events, not client HTTP responses.",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(tcp_lb_backend_ejections_total{job=\"tcp-load-balancer\"}[$__rate_interval])",
+          "legendFormat": "{{backend}} / {{reason}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Remaining backend ejection cooldown",
+      "description": "Zero means a probe is eligible; routing remains disabled until a successful mode-appropriate probe. Probe sweep timing adds to recovery delay.",
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tcp_lb_backend_backoff_seconds{job=\"tcp-load-balancer\"}",
+          "legendFormat": "{{backend}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     }

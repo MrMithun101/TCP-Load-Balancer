@@ -3,6 +3,7 @@
 #include "proxy.h"
 #include "scope_exit.h"
 #include "thread_pool.h"
+#include "health_probe.h"
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -21,12 +22,13 @@ Listener::Listener(Config config, Connector connector, Connector probe)
     : config_(std::move(config)), tls_context_(config_), server_(listen_socket(config_.bind, config_.port)),
       metrics_server_(listen_socket(config_.metrics_bind, config_.metrics_port)),
       metrics_(config_.backends, config_.mode == "http", tls_context_.get() != nullptr, config_.http_rate_limit_rps > 0), connector_(connector), probe_(probe) {
-    for (const auto& endpoint : config_.backends) backends_.push_back({resolve(endpoint)});
+    for (const auto& endpoint : config_.backends) backends_.push_back({resolve(endpoint), BackendHealth(config_)});
     if (config_.mode == "http")
         http_ = std::make_unique<HttpProxy>(config_, metrics_, stopping_,
             [this](const std::vector<size_t>& candidates) { return reserve_http(candidates); },
             [this](size_t index) { release_backend(index); },
-            [this](size_t index, int timeout) { return open_http(index, timeout); });
+            [this](size_t index, int timeout) { return open_http(index, timeout); },
+            [this](BackendLease lease, bool success) { report_backend(lease, success); });
 }
 
 void Listener::background_failed(const char* service, const char* message) noexcept {
@@ -133,12 +135,13 @@ void Listener::serve(int client) {
     std::vector<bool> tried(backends_.size(), false);
     for (size_t attempt = 0; attempt < backends_.size() && !stopping_.load(std::memory_order_relaxed); ++attempt) {
         size_t index = backends_.size();
+        uint64_t generation = 0;
         {
             // Pick and reserve as one transaction so concurrent least-connection decisions see reservations.
             std::lock_guard<std::mutex> lock(mutex_);
             for (size_t offset = 0; offset < backends_.size(); ++offset) {
                 size_t candidate = (cursor_ + offset) % backends_.size();
-                if (tried[candidate] || !backends_[candidate].healthy) continue;
+                if (tried[candidate] || !backends_[candidate].health.up()) continue;
                 if (index == backends_.size() || (config_.strategy == "least-conn" && backends_[candidate].active < backends_[index].active))
                     index = candidate;
                 if (config_.strategy == "round-robin") break;
@@ -146,6 +149,7 @@ void Listener::serve(int client) {
             if (index == backends_.size()) break;
             cursor_ = (index + 1) % backends_.size();
             ++backends_[index].active;
+            generation = backends_[index].health.generation();
         }
         auto reservation = on_scope_exit([this, index] { release_backend(index); });
         attributed = index;
@@ -158,14 +162,14 @@ void Listener::serve(int client) {
         }
         if (!backend) {
             metrics_.backend(index).connect_failures.add();
-            // A passive failure invalidates probes that began before this transition.
-            std::lock_guard<std::mutex> lock(mutex_);
-            ++backends_[index].version;
-            backends_[index].healthy = false;
+            report_backend({index, generation}, false);
             continue; // No application bytes were sent; another healthy backend is safe to try.
         }
         metrics_.backend(index).connections.add();
         auto result = Proxy::forward(client, backend.get(), config_.idle_timeout_ms, stopping_, metrics_.traffic, tls.get(), config_.tls_shutdown_timeout_ms);
+        if (result.backend_failure) report_backend({index, generation}, false);
+        else if (!result.error && !result.timed_out && !stopping_.load(std::memory_order_relaxed) &&
+                 (result.upstream_bytes || result.downstream_bytes)) report_backend({index, generation}, true);
         status = stopping_.load(std::memory_order_relaxed) ? SessionStatus::Shutdown :
                  result.error ? SessionStatus::Error :
                  result.timed_out ? SessionStatus::IdleTimeout : SessionStatus::Completed;
@@ -175,18 +179,18 @@ void Listener::serve(int client) {
     status = stopping_.load(std::memory_order_relaxed) ? SessionStatus::Shutdown : SessionStatus::NoBackend;
 }
 
-size_t Listener::reserve_http(const std::vector<size_t>& candidates) {
+BackendLease Listener::reserve_http(const std::vector<size_t>& candidates) {
     // HTTP routing and least-connection reservations must see a consistent health/occupancy state.
     std::lock_guard<std::mutex> lock(mutex_);
     size_t selected = backends_.size();
     for (size_t offset = 0; offset < backends_.size(); ++offset) {
         size_t index = (cursor_+offset) % backends_.size();
-        if (!backends_[index].healthy || std::find(candidates.begin(), candidates.end(), index) == candidates.end()) continue;
+        if (!backends_[index].health.up() || std::find(candidates.begin(), candidates.end(), index) == candidates.end()) continue;
         if (selected == backends_.size() || (config_.strategy == "least-conn" && backends_[index].active < backends_[selected].active)) selected = index;
         if (config_.strategy == "round-robin") break;
     }
     if (selected != backends_.size()) { ++backends_[selected].active; cursor_ = (selected+1) % backends_.size(); }
-    return selected;
+    return {selected, selected == backends_.size() ? 0 : backends_[selected].health.generation()};
 }
 
 Socket Listener::open_http(size_t index, int timeout) {
@@ -195,35 +199,56 @@ Socket Listener::open_http(size_t index, int timeout) {
     Socket socket = connector_(backends_[index].address, timeout);
     int error = errno;
     if (socket) metrics_.backend(index).connections.add();
-    else {
-        metrics_.backend(index).connect_failures.add();
-        // A failed fresh connect invalidates probes that started before this transition.
-        std::lock_guard<std::mutex> lock(mutex_);
-        ++backends_[index].version;
-        backends_[index].healthy = false;
-    }
+    else metrics_.backend(index).connect_failures.add();
     errno = error;
     return socket;
+}
+
+void Listener::report_backend(BackendLease lease, bool success) {
+    uint64_t generation = 0;
+    bool ejected;
+    {
+        // Completion order defines the passive streak; old generations cannot poison a recovered backend.
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto& health = backends_[lease.index].health;
+        ejected = health.application_result(lease.generation, success, Clock::now());
+        generation = health.generation();
+    }
+    if (ejected) {
+        metrics_.backend(lease.index).ejections[1].add();
+        if (http_) http_->invalidate_backend(lease.index, generation);
+    }
 }
 
 void Listener::check_health() {
     while (!stopping_.load(std::memory_order_relaxed)) {
         for (size_t i = 0; i < backends_.size() && !stopping_.load(std::memory_order_relaxed); ++i) {
-            uint64_t version;
+            uint64_t generation;
             {
-                // Snapshot the generation before probing without holding the lock during network I/O.
+                // Only due backends are probed; snapshot the epoch before doing network I/O without the lock.
                 std::lock_guard<std::mutex> lock(mutex_);
-                version = backends_[i].version;
+                if (!backends_[i].health.probe_due(Clock::now())) continue;
+                generation = backends_[i].health.generation();
             }
-            bool healthy = static_cast<bool>(probe_(backends_[i].address, config_.connect_timeout_ms));
+            bool healthy = config_.mode == "http" ?
+                http_health_probe(config_, config_.backends[i], backends_[i].address, stopping_, probe_) :
+                static_cast<bool>(probe_(backends_[i].address, config_.connect_timeout_ms));
+            if (stopping_.load(std::memory_order_relaxed)) return;
             if (!healthy) metrics_.backend(i).health_failures.add();
-            bool changed = false;
+            bool changed = false, accepted = false;
+            uint64_t next_generation;
             {
-                // Commit only if no newer passive failure superseded this probe.
+                // A stale probe must not bypass a newer ejection's cooldown or overwrite a re-admission.
                 std::lock_guard<std::mutex> lock(mutex_);
-                if (backends_[i].version != version) continue;
-                changed = backends_[i].healthy != healthy;
-                backends_[i].healthy = healthy;
+                auto& health = backends_[i].health;
+                bool previous = health.up();
+                accepted = health.finish_probe(generation, healthy, Clock::now());
+                changed = accepted && previous != health.up();
+                next_generation = health.generation();
+            }
+            if (accepted && !healthy) {
+                metrics_.backend(i).ejections[0].add();
+                if (http_) http_->invalidate_backend(i, next_generation);
             }
             if (changed)
                 std::cout << "event=backend_health backend=" << config_.backends[i].label() << " healthy=" << healthy << std::endl;
@@ -237,7 +262,7 @@ bool Listener::ready() {
     // Read backend state consistently with selection and health transitions.
     std::lock_guard<std::mutex> lock(mutex_);
     return !stopping_.load(std::memory_order_relaxed) &&
-        std::any_of(backends_.begin(), backends_.end(), [](const Backend& b) { return b.healthy; });
+        std::any_of(backends_.begin(), backends_.end(), [](const Backend& b) { return b.health.up(); });
 }
 
 std::string Listener::metrics() {
@@ -246,7 +271,8 @@ std::string Listener::metrics() {
         // Copy only mutable routing state; allocations and text formatting happen outside the lock.
         std::lock_guard<std::mutex> lock(mutex_);
         for (size_t i = 0; i < backends_.size(); ++i)
-            snapshots[i] = {backends_[i].healthy, backends_[i].active};
+            snapshots[i] = {backends_[i].health.up(), backends_[i].active, backends_[i].health.failures(),
+                std::chrono::duration<double>(backends_[i].health.remaining(Clock::now())).count()};
     }
     return metrics_.render(snapshots);
 }

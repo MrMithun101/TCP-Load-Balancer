@@ -5,17 +5,20 @@
 #include "http_parser.h"
 #include "http_pool.h"
 #include "rate_limiter.h"
+#include "backend_health.h"
 #include <atomic>
 #include <functional>
 
 class HttpProxy {
 public:
-    using Reserve = std::function<size_t(const std::vector<size_t>&)>;
+    using Reserve = std::function<BackendLease(const std::vector<size_t>&)>;
     using Release = std::function<void(size_t)>;
     using Open = std::function<Socket(size_t, int)>;
+    using Report = std::function<void(BackendLease, bool)>;
     HttpProxy(const Config& config, Metrics& metrics, const std::atomic<bool>& stopping,
-              Reserve reserve, Release release, Open open);
+              Reserve reserve, Release release, Open open, Report report);
     SessionStatus serve(int client, TlsStream* tls = nullptr);
+    void invalidate_backend(size_t backend, uint64_t generation) noexcept { pool_.invalidate(backend, generation); }
 private:
     struct Progress {
         bool seen = false, delivered = false, head = false;
@@ -24,6 +27,7 @@ private:
         HttpDeadline started = HttpClock::now();
         std::string id;
         uint64_t retry_after = 0;
+        size_t attempts = 0;
     };
     struct Reply { HttpMessage final; std::vector<HttpMessage> informational; };
     HttpMessage read_request(HttpIO& client, std::string& pending, Progress& progress, uint32_t peer);
@@ -37,6 +41,7 @@ private:
     Reserve reserve_;
     Release release_;
     Open open_;
+    Report report_;
     RateLimiter limiter_; // One bounded shared admission table; it is independent of backend selection.
     HttpPool pool_;
     HttpLog log_;

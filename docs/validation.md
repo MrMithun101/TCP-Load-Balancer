@@ -1,3 +1,37 @@
+# Validation status — Phase 5, December 6, 2026
+
+## Strict builds and regression tests
+
+- Native macOS arm64/Apple Clang 21 and Linux arm64/Debian bookworm/GCC 12.2 strict builds passed with `-Wall -Wextra -Wpedantic -Werror`.
+- `make test` retained the original 16 L4, 22 HTTP, 12 TLS, and 15 rate-limit socket cases and added 18 failover cases: 83 scheduled cases. macOS passed 82 and skipped the existing second-source-IP case because 127.0.0.2 is unavailable. Linux CMake passed all eight CTest groups.
+- Parser deterministic cases and 10,000 seeded malformed-input trials, eight limiter scenarios, four new deterministic health/pool scenarios, and the TLS readiness/backpressure fixture passed.
+- The new socket tests exercise HTTP probe status/framing/limits, custom Host/path, ejection thresholds, exponential cooldown/recovery, stale probes and in-flight results, pool invalidation, route-bounded retry, POST/body-bearing GET/HEAD safety, shared deadlines, client errors, shutdown, and verified TLS with single-token admission and one logical request log.
+- The controlled backend process test used SIGKILL during 48 concurrent GET/HEAD requests. All 48 returned 200, with at least one actual second attempt and no aborted request. This is a specific fault correctness result, not a throughput benchmark or a general availability guarantee.
+
+## ASan and UBSan
+
+- Complete native macOS suites passed with ASan/UBSan (`detect_leaks=0`, because LeakSanitizer is unavailable there).
+- Linux release and ASan/UBSan with `detect_leaks=1` each passed all eight CTest groups, including the new health/pool and failover suites. Command: `BUILDX_GIT_INFO=false docker build --target sanitize-test --output=type=cacheonly .`.
+- No sanitizer findings were reported. Logs: `out/phase5-native-release.log`, `out/phase5-native-sanitize.log`, and `out/phase5-linux-checks.log`.
+
+## Docker, metrics, and dashboard
+
+- Rebuilt the six-service local demo. L4 backend stop/restart recovery routed all 60 post-convergence requests to survivors and restored all three backend identities afterward. Evidence: `out/phase5-l4-container-fault.json`.
+- Verified all 18 provisioned L4 dashboard queries and all 20 HTTP queries through Grafana's Prometheus datasource. Plaintext HTTP and certificate-verified TLS checks also verified forwarding headers, IDs, persistent POST bodies, and separate TLS handshake observations. Reports: `out/phase5-{l4,http,tls}-monitoring.json`.
+- Fresh limited HTTP and TLS demos each admitted three requests then returned two early 429 responses, including a body-free HEAD response, without changing application upstream traffic on rejection. One stored bucket and all 20 HTTP dashboard queries were verified. Reports: `out/phase5-rate-{http,tls}-monitoring.json`.
+- `promtool` accepted L4, HTTP, TLS, and both limited expositions, the scrape configuration, and all four alert rules. Backend health events, application attempts/retries, logical HTTP requests, TCP sessions, and TLS handshakes retain their distinct units.
+- The final demo is HTTPS on port 8080, rate 5 requests/second, burst 10, maximum 4096 IP buckets, and a 60000 ms idle floor. Use the generated local certificate as explicit trust. Monitoring ports retain their existing local plaintext configuration.
+
+## Supporting checks and scope
+
+- Python/YAML/dashboard JSON syntax, dashboard ID/layout checks, current documentation links, certificate-script shell syntax, and changed-file whitespace passed. The release package is reproducible, includes the new sources/tests, and excludes generated certificates/private keys.
+- During validation, the process-kill test harness was changed to keep its response gate inside each backend process, avoiding a controller wait on a lock held by a killed process. The TLS monitoring checker now waits for finite histogram query values after startup rather than accepting an initial nonempty NaN sample. The final checks passed after these harness corrections.
+- Source hashes, reports, logs, and a review diff are retained in ignored `out/`: `phase5-checks.json`, `phase5-checked-source-sha256.json`, and `phase5.patch`.
+- The [previous Phase 4 hosted CI run](https://github.com/MrMithun101/TCP-Load-Balancer/actions/runs/47622941790) passed all four jobs. The existing CI commands automatically include Phase 5's new Make/CMake tests. Phase 5 remains local and uncommitted/unpushed at this checkpoint; its hosted workflow has not run.
+- No new throughput benchmark or live AWS deployment was performed. See [Phase 5 design and configuration](phase5-failover.md). Phase 5 is complete; work stopped before Phase 6.
+
+---
+
 # Validation status — Phase 4, December 6, 2026
 
 ## Strict builds and regression tests

@@ -6,6 +6,7 @@ class TlsStream;
 struct ForwardResult {
     uint64_t upstream_bytes = 0, downstream_bytes = 0;
     bool error = false, timed_out = false;
+    bool backend_failure = false; // Only backend-side I/O errors feed passive health; client errors do not.
 };
 class Proxy {
 public:

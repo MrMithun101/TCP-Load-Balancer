@@ -16,6 +16,9 @@ struct Config {
     std::string bind = "127.0.0.1", metrics_bind = "127.0.0.1", strategy = "round-robin";
     int workers = 32, max_queue = 128, connect_timeout_ms = 250;
     int idle_timeout_ms = 30000, health_interval_ms = 1000;
+    int health_timeout_ms = 1000, passive_failure_threshold = 1;
+    int eject_backoff_ms = 250, eject_max_backoff_ms = 30000;
+    std::string http_health_path = "/healthz", http_health_host;
     std::string mode = "l4";
     std::string tls_cert, tls_key; // Both paths enable client-side TLS; loaded once before workers start.
     int tls_handshake_timeout_ms = 5000, tls_shutdown_timeout_ms = 1000;

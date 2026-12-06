@@ -10,6 +10,11 @@
 #include <unistd.h>
 
 namespace {
+struct BackendFailure : std::runtime_error {
+    BackendFailure(int code, bool retry) : std::runtime_error("backend connection failed"), status(code), retryable(retry) {}
+    int status;
+    bool retryable;
+};
 HttpDeadline after(int ms) { return HttpClock::now() + std::chrono::milliseconds(ms); }
 std::string peer_ip(int fd, uint32_t& key) {
     sockaddr_in address{};
@@ -85,9 +90,9 @@ std::string error_response(int status, const std::string& id, bool head, uint64_
 }
 
 HttpProxy::HttpProxy(const Config& config, Metrics& metrics, const std::atomic<bool>& stopping,
-                     Reserve reserve, Release release, Open open)
+                     Reserve reserve, Release release, Open open, Report report)
     : config_(config), metrics_(metrics), stopping_(stopping), reserve_(std::move(reserve)),
-      release_(std::move(release)), open_(std::move(open)), limiter_(config, metrics),
+      release_(std::move(release)), open_(std::move(open)), report_(std::move(report)), limiter_(config, metrics),
       pool_(config.backends.size(), config.http_pool_size, config.http_pool_idle_ms, metrics), log_(metrics.http_log_dropped) {
     defaults_.resize(config.backends.size());
     std::iota(defaults_.begin(), defaults_.end(), 0);
@@ -171,7 +176,8 @@ HttpProxy::Reply HttpProxy::read_response(HttpIO& backend, const HttpMessage& re
             try { pending.assign(bytes, backend.read(bytes, sizeof(bytes), deadline)); }
             catch (const IoError& error) {
                 if (error.status != IoStatus::Eof) throw;
-                parser.eof();
+                try { parser.eof(); }
+                catch (const HttpError&) { throw BackendFailure(502, true); }
             }
         }
         if (!parser.complete()) pending.erase(0, parser.feed(pending));
@@ -194,37 +200,56 @@ HttpProxy::Reply HttpProxy::read_response(HttpIO& backend, const HttpMessage& re
 HttpProxy::Reply HttpProxy::forward(const HttpMessage& request, const std::string& peer, Progress& progress) {
     std::vector<size_t> candidates = route(request);
     auto deadline = after(config_.http_backend_timeout_ms);
+    // Serialize once: a replay keeps the exact request ID, forwarding headers, and buffered request bytes.
+    auto wire = serialize(request, true, false, true, progress.id, peer);
+    bool replayable = (request.method == "GET" || request.method == "HEAD") && request.body.empty() && request.trailers.empty();
     int unavailable = 502;
-    while (!candidates.empty()) {
+    for (unsigned attempt = 0; attempt < 2 && !candidates.empty(); ++attempt) {
         if (HttpClock::now() >= deadline) throw HttpError(504, "backend deadline exceeded");
-        size_t index = reserve_(candidates);
+        auto lease = reserve_(candidates);
+        size_t index = lease.index;
         if (index == config_.backends.size()) break;
         auto reservation = on_scope_exit([&] { release_(index); });
+        if (progress.attempts++) metrics_.http_retries.add();
+        metrics_.http_backend(index).attempts.add();
         progress.backend = index;
         candidates.erase(std::remove(candidates.begin(), candidates.end(), index), candidates.end());
         bool shareable = !request.has("authorization") && !request.has("proxy-authorization");
-        Socket socket = shareable ? pool_.acquire(index) : Socket{};
+        bool write_started = false, retry = false;
+        auto failed = [&] { metrics_.http_backend(index).failures.add(); report_(lease, false); };
         try {
+            Socket socket = shareable ? pool_.acquire(index, lease.generation) : Socket{};
             if (!socket) {
                 auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline-HttpClock::now()).count();
-                if (remaining <= 0) throw HttpError(504, "backend deadline exceeded");
+                if (remaining <= 0) throw IoError(IoStatus::Timeout);
                 socket = open_(index, static_cast<int>(std::min<int64_t>(config_.connect_timeout_ms, remaining)));
-                if (!socket) { if (errno == ETIMEDOUT) unavailable = 504; continue; }
+                if (!socket) throw BackendFailure(errno == ETIMEDOUT ? 504 : 502, true);
             }
             HttpIO backend(socket.get(), stopping_);
-            auto wire = serialize(request, true, false, true, progress.id, peer);
+            write_started = true;
             backend.write(wire, deadline, metrics_.traffic.upstream);
             auto reply = read_response(backend, request, deadline);
-            if (shareable && reply.final.keep_alive && !reply.final.close_delimited && !reply.final.has("www-authenticate"))
-                pool_.release(index, std::move(socket));
+            bool healthy = reply.final.status < 500;
+            if (!healthy) metrics_.http_backend(index).failures.add();
+            report_(lease, healthy);
+            if (healthy && shareable && reply.final.keep_alive && !reply.final.close_delimited && !reply.final.has("www-authenticate"))
+                pool_.release(index, lease.generation, std::move(socket));
+            if (progress.attempts == 2 && healthy) metrics_.http_retry_successes.add();
             return reply;
-        } catch (const HttpError&) { throw; }
+        } catch (const BackendFailure& error) {
+            failed(); unavailable = error.status;
+            retry = error.retryable && (!write_started || replayable);
+        } catch (const HttpError&) { failed(); throw; }
         catch (const IoError& error) {
             if (error.status == IoStatus::Stopped) throw;
-            throw HttpError(error.status == IoStatus::Timeout ? 504 : 502, "backend I/O failed");
+            if (!write_started) throw HttpError(error.status == IoStatus::Timeout ? 504 : 502, "backend local I/O setup failed");
+            failed(); unavailable = error.status == IoStatus::Timeout ? 504 : 502;
+            retry = error.status != IoStatus::Timeout && replayable;
         } catch (const std::exception&) { throw HttpError(502, "backend setup failed"); }
-        // No retry after a request write. Phase 5 owns idempotent retry policy.
+        if (!retry || stopping_.load(std::memory_order_relaxed)) break;
     }
+    if (stopping_.load(std::memory_order_relaxed)) throw IoError(IoStatus::Stopped);
+    if (HttpClock::now() >= deadline) unavailable = 504;
     throw HttpError(unavailable, "no reachable eligible HTTP backend");
 }
 
@@ -240,9 +265,9 @@ SessionStatus HttpProxy::serve(int fd, TlsStream* tls) {
             metrics_.finish_http(progress.backend, progress.status, elapsed, progress.delivered);
             metrics_.http_active.subtract();
             char line[1024];
-            int length = std::snprintf(line, sizeof(line), "event=http_request request_id=%s backend=%s status=%d delivered=%d duration_ms=%.3f\n",
+            int length = std::snprintf(line, sizeof(line), "event=http_request request_id=%s backend=%s status=%d delivered=%d duration_ms=%.3f attempts=%zu\n",
                          progress.id.c_str(), labels_[progress.backend].c_str(), progress.status, progress.delivered,
-                         std::chrono::duration<double, std::milli>(elapsed).count());
+                         std::chrono::duration<double, std::milli>(elapsed).count(), progress.attempts);
             // Logging is best-effort; allocation failure must not escape an accounting scope guard.
             try { if (length > 0 && static_cast<size_t>(length) < sizeof(line)) log_.append(std::string(line, static_cast<size_t>(length)));
                   else metrics_.http_log_dropped.add(); }

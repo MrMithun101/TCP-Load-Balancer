@@ -40,14 +40,21 @@ enum class SessionStatus : size_t { Completed, Error, IdleTimeout, Shutdown, NoB
 struct BackendMetrics {
     Counter connections, connect_failures, health_failures;
     std::array<Counter, static_cast<size_t>(SessionStatus::Count)> sessions;
+    std::array<Counter, 2> ejections; // Relaxed health telemetry: active probe and passive application causes.
 };
 struct HttpBackendMetrics {
     // Fixed status-code slots bound cardinality; the underlying Counter supplies relaxed atomic updates.
     std::array<Counter, 500> requests;
     Counter reuses, idle;
+    Counter attempts, failures;
 };
 
-struct BackendSnapshot { bool healthy = false; uint64_t active = 0; };
+struct BackendSnapshot {
+    bool healthy = false;
+    uint64_t active = 0;
+    unsigned consecutive_failures = 0;
+    double backoff_seconds = 0;
+};
 struct TrafficCounters { Counter upstream, downstream; };
 
 class Metrics {
@@ -65,6 +72,7 @@ public:
     Histogram http_duration{true}; // HTTP requests also get 50us/100us/250us/500us buckets.
     std::array<Counter, 2> http_rate_limited; // Relaxed rejection counters: tokens and capacity; no per-IP labels.
     Counter http_rate_limit_buckets, http_rate_limit_evictions;
+    Counter http_retries, http_retry_successes;
     Counter tls_active;
     std::array<Counter, 4> tls_handshakes; // Relaxed telemetry slots: success, error, timeout, cancelled.
     Histogram tls_handshake_duration{true};

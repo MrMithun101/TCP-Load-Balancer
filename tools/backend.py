@@ -65,6 +65,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if self.path.startswith("/slow"):
             time.sleep(0.1)
+        if self.path == "/healthz":
+            self.reply(b"ok\n")
+            return
         body = (self.server.identity + "\n").encode()
         if self.path == "/headers":
             body = json.dumps({"backend": self.server.identity, "host": self.headers.get("Host"),

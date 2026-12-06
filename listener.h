@@ -18,16 +18,17 @@ public:
 private:
     struct Backend {
         sockaddr_in address;
-        bool healthy = false;
-        uint64_t active = 0, version = 0;
+        BackendHealth health;
+        uint64_t active = 0;
     };
     void serve(int client);
     void check_health();
     std::string metrics();
     bool ready();
     void release_backend(size_t index) noexcept;
-    size_t reserve_http(const std::vector<size_t>& candidates);
+    BackendLease reserve_http(const std::vector<size_t>& candidates);
     Socket open_http(size_t index, int timeout);
+    void report_backend(BackendLease lease, bool success);
     void background_failed(const char* service, const char* message) noexcept;
     Config config_;
     TlsContext tls_context_; // Loaded before listeners; immutable SSL_CTX is shared by worker-local SSL objects.
